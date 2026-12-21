@@ -192,8 +192,30 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 }
 .pchip.flat{border-color:rgba(245,197,24,.55);color:var(--accent)}
 .hero-actions{padding:14px 16px 16px}
-.roulette-flash{animation:rflash .09s linear}
-@keyframes rflash{from{opacity:.35}to{opacity:1}}
+
+
+/* ---------- Stagioni ed episodi (mappa voti stile IMDb) ---------- */
+.ep-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0 4px;color:var(--muted);font-size:12.5px;font-weight:650}
+.ep-legend span{display:inline-flex;align-items:center;gap:6px}
+.ep-dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+.season-block{margin-top:18px}
+.season-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:9px}
+.season-head b{font-size:16px;font-weight:780}
+.season-head span{color:var(--muted);font-size:13px;font-weight:650;text-align:right}
+.ep-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ep-cell{min-height:52px;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#0b0f16;width:100%}
+.ep-cell small{font-size:11px;font-weight:750;opacity:.75;line-height:1}
+.ep-cell b{font-size:16px;font-weight:850;line-height:1.1}
+.ep-cell:active{transform:scale(.96)}
+.v9{background:#1e9e57;color:#fff}.v8{background:#43c465}.v7{background:#a8d94e}
+.v6{background:#f5c518}.v5{background:#f08c2e}.v0{background:#d64541;color:#fff}
+.vnone{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+.ep-note{color:var(--muted);font-size:13px;line-height:1.45;margin-top:10px}
+.ep-detail{padding:4px 0 10px}
+.ep-detail h2{font-size:22px;font-weight:820;line-height:1.25;margin-top:8px}
+.ep-detail .ep-meta{color:var(--muted);font-size:14px;line-height:1.55;margin-top:8px}
+.ep-detail .ep-vote{font-size:30px;font-weight:880;margin-top:14px}
+.ep-detail .desc{margin-top:14px}
 
 /* ---------- List rows ---------- */
 .rows{display:flex;flex-direction:column;gap:10px;margin-top:16px}
@@ -455,7 +477,7 @@ const S = {
   posters: lsJSON("ct_posters", {}),       // key -> url locandina
   castCache: lsJSON("ct_cast", {}),        // key -> {cast:[], trailer:id|null, ts}
   posterRegistry: new Map(),               // pkey -> item (per caricamento pigro)
-  heroKey: null, rouletteBusy: false,
+  heroKey: null,
   tonight: { mood: "", genre: "", maxDur: "", minRating: "", platform: "" },
   seen: { q: "", genre: "", decade: "", dur: "", onlyMine: false, sort: "rating" },
   sheetStack: [],                          // [{render, scroll}]
@@ -1000,10 +1022,8 @@ function heroHTML(item){
     + platformChips(item)
     + '<div class="hero-actions">'
     + '<button class="btn" data-act="open" data-key="' + esc(item.key) + '" data-title="' + esc(item.title) + '">Apri la scheda</button>'
+    + '<button class="btn ghost" style="margin-top:10px" data-act="hero-another">Un altro</button>'
     + '<div class="btn-row">'
-    + '<button class="btn ghost" data-act="hero-another">Un altro</button>'
-    + '<button class="btn ghost" data-act="hero-roulette">Roulette</button>'
-    + '</div><div class="btn-row">'
     + '<button class="btn ghost" data-act="hero-seen">Segna come visto</button>'
     + '<button class="btn ghost' + (saved ? " on" : "") + '" data-act="hero-save">' + (saved ? "In Da vedere ✓" : "Salva in Da vedere") + '</button>'
     + '</div></div></div>';
@@ -1022,8 +1042,7 @@ function viewStasera(){
   let hero = filtered.find(x => x.key === S.heroKey) || null;
   if (!hero){ hero = pickHero(filtered); S.heroKey = hero ? hero.key : null; }
   const byRating = [...catalog].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  let html = '<h1 class="page">Cosa guardi stasera?</h1>'
-    + '<p class="sub">' + catalog.length + ' proposte da recuperare, scelte per te. Filtra per umore e tempo, oppure lascia decidere la roulette.</p>';
+  let html = '<h1 class="page">Cosa guardi stasera?</h1>';
   if (!catalog.length){
     return html + '<div class="empty" style="margin-top:20px"><b>Nessuna proposta per ora</b>Quando il tuo file dati avrà una lista “catalog”, qui troverai i film consigliati per la serata.</div>';
   }
@@ -1055,29 +1074,6 @@ function refreshHeroOnly(){
   if (el){ const tmp = document.createElement("div"); tmp.innerHTML = heroHTML(hero); el.replaceWith(tmp.firstChild); observePosters($("#view")); }
   else render();
 }
-function runRoulette(){
-  if (S.rouletteBusy) return;
-  const filtered = tonightFiltered();
-  if (filtered.length < 2){ toast("Servono almeno 2 film con questi filtri"); return; }
-  S.rouletteBusy = true;
-  const finalPick = pickHero(filtered, S.heroKey);
-  let steps = 16, delay = 55;
-  const step = () => {
-    const item = steps === 0 ? finalPick : filtered[Math.floor(Math.random() * filtered.length)];
-    S.heroKey = item.key;
-    const el = $("#hero");
-    if (el){
-      const tmp = document.createElement("div"); tmp.innerHTML = heroHTML(item);
-      const node = tmp.firstChild; node.classList.add("roulette-flash");
-      el.replaceWith(node); observePosters($("#view"));
-    }
-    if (steps === 0){ S.rouletteBusy = false; return; }
-    steps--; delay = Math.round(delay * 1.22);
-    setTimeout(step, delay);
-  };
-  step();
-}
-
 /* ---------------- VISTI ---------------- */
 function viewVisti(){
   const f = S.seen;
@@ -1425,6 +1421,7 @@ function detailHTML(item){
     + '</div></div>';
   if (item.desc) html += '<p class="desc">' + esc(item.desc) + '</p>';
   html += '<div id="trailer-box">' + trailerHTML({ trailer: item.trailer || null }) + '</div>';
+  html += episodesHTML(item);
   html += '<h2 class="section-title">Dove guardarlo</h2>' + offersHTML(item);
   html += '<div id="cast-box">' + castHTML(item, { cast: item.cast || [] }, false) + '</div>';
   // Azioni personali
@@ -1447,6 +1444,98 @@ function detailHTML(item){
   if (similar.length) html += '<h2 class="section-title" id="similar-title">Film simili</h2><div class="hrow">' + similar.map(it => tileHTML(it)).join("") + '</div>';
   return html;
 }
+
+/* ---------------- Stagioni ed episodi ---------------- */
+function epVoteClass(v){
+  v = num(v);
+  if (v == null || v <= 0) return "vnone";
+  if (v >= 9) return "v9";
+  if (v >= 8) return "v8";
+  if (v >= 7) return "v7";
+  if (v >= 6) return "v6";
+  if (v >= 5) return "v5";
+  return "v0";
+}
+function episodesHTML(item){
+  if (item.kind !== "show") return "";
+  const seasons = item.seasonsData || [];
+  let html = '<h2 class="section-title">Stagioni ed episodi</h2>';
+  if (!seasons.length){
+    return html + '<div class="empty" id="episodes-empty"><b>Episodi non ancora disponibili</b>'
+      + (S.tmdbKey ? "Sto cercando stagioni ed episodi su TMDB…" : "Aggiungi la tua chiave TMDB nelle Impostazioni (tab Statistiche) per caricare stagioni, episodi e voti.")
+      + '</div>';
+  }
+  const totalEps = seasons.reduce((a, x) => a + (x.episodes || []).length, 0);
+  html += '<p class="ep-note" style="margin-top:0">' + seasons.length + (seasons.length === 1 ? " stagione" : " stagioni")
+    + ' · ' + totalEps + ' episodi · voto di ogni episodio TMDB, colori come la mappa IMDb. Tocca un episodio per i dettagli.</p>'
+    + '<div class="ep-legend">'
+    + '<span><i class="ep-dot v9"></i>9+</span><span><i class="ep-dot v8"></i>8–8,9</span>'
+    + '<span><i class="ep-dot v7"></i>7–7,9</span><span><i class="ep-dot v6"></i>6–6,9</span>'
+    + '<span><i class="ep-dot v5"></i>5–5,9</span><span><i class="ep-dot v0"></i>&lt;5</span>'
+    + '<span><i class="ep-dot vnone"></i>senza voto</span></div>';
+  seasons.forEach(sn => {
+    const eps = sn.episodes || [];
+    const voted = eps.filter(e => num(e.vote) != null && e.vote > 0);
+    const avg = voted.length ? voted.reduce((a, e) => a + e.vote, 0) / voted.length : null;
+    html += '<div class="season-block"><div class="season-head"><b>' + esc(sn.name || ("Stagione " + sn.n)) + '</b>'
+      + '<span>' + eps.length + ' episodi' + (avg != null ? ' · media ★ ' + fmtRating(Math.round(avg * 10) / 10) + ' TMDB' : "") + '</span></div>'
+      + '<div class="ep-grid">'
+      + eps.map(e => '<button class="ep-cell ' + epVoteClass(e.vote) + '" data-act="episode-open" data-season="' + esc(sn.n) + '" data-ep="' + esc(e.n) + '" aria-label="Stagione ' + esc(sn.n) + ' episodio ' + esc(e.n) + '">'
+          + '<small>E' + esc(e.n) + '</small><b>' + (num(e.vote) != null && e.vote > 0 ? fmtRating(e.vote) : "—") + '</b></button>').join("")
+      + '</div></div>';
+  });
+  return html;
+}
+function episodeSheet(item, sn, ep){
+  const date = ep.air ? new Date(ep.air + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const meta = [sn.name || ("Stagione " + sn.n), "Episodio " + ep.n, date, ep.runtime ? ep.runtime + " min" : ""].filter(Boolean).join(" · ");
+  return '<div class="ep-detail"><span class="pill">' + esc(item.title) + '</span>'
+    + '<h2>' + esc(ep.title || ("Episodio " + ep.n)) + '</h2>'
+    + '<div class="ep-meta">' + esc(meta) + '</div>'
+    + (num(ep.vote) != null && ep.vote > 0
+        ? '<div class="ep-vote">★ ' + fmtRating(ep.vote) + ' <span style="font-size:15px;color:var(--muted)">TMDB' + (ep.votes ? " · " + fmtInt(ep.votes) + " voti" : "") + '</span></div>'
+        : '<div class="ep-vote" style="color:var(--muted)">Senza voto</div>')
+    + (ep.desc ? '<p class="desc">' + esc(ep.desc) + '</p>' : '<p class="desc" style="color:var(--muted)">Nessuna descrizione disponibile per questo episodio.</p>')
+    + '</div>';
+}
+async function fetchSeasonsData(tmdbId){
+  const det = await tmdbFetch("/tv/" + tmdbId, { language: "it-IT" });
+  const nums = (det.seasons || []).map(x => x.season_number).filter(n => n != null);
+  const seasons = await Promise.all(nums.map(async n => {
+    const sd = await tmdbFetch("/tv/" + tmdbId + "/season/" + n, { language: "it-IT" });
+    const meta = (det.seasons || []).find(x => x.season_number === n) || {};
+    return { n, name: meta.name || (n === 0 ? "Speciali" : "Stagione " + n),
+      year: +String(meta.air_date || "").slice(0, 4) || null,
+      episodes: (sd.episodes || []).map(e => ({ n: e.episode_number,
+        title: e.name || ("Episodio " + e.episode_number),
+        vote: num(e.vote_average) != null && e.vote_average > 0 ? Math.round(e.vote_average * 10) / 10 : null,
+        votes: e.vote_count || 0, air: e.air_date || null, runtime: e.runtime || null,
+        desc: shortDesc(e.overview) })) };
+  }));
+  return seasons.sort((a, b) => a.n - b.n);
+}
+async function ensureEpisodes(item){
+  if (!item || item.kind !== "show" || (item.seasonsData || []).length || !S.tmdbKey || item._epLoading) return;
+  item._epLoading = true;
+  try {
+    let id = item.tmdbId;
+    if (!id){
+      const j = await tmdbFetch("/search/tv", { query: item.title, language: "it-IT", first_air_date_year: item.year || "" });
+      const hit = (j.results || [])[0];
+      if (!hit) return;
+      id = hit.id; item.tmdbId = id; item.tmdbType = "tv";
+    }
+    item.seasonsData = await fetchSeasonsData(id);
+    item.episodesSource = "TMDB";
+    if (item.key && S.byKey.get(item.key) === item) saveData(true);
+    const top = S.sheetStack[S.sheetStack.length - 1];
+    if (top && top.item === item) refreshSheet();
+  } catch(e){
+    const box = $("#episodes-empty");
+    if (box) box.innerHTML = "<b>Episodi non caricati</b>TMDB non ha risposto (" + (e.status || "rete") + "). Riapri la scheda per riprovare.";
+  } finally { item._epLoading = false; }
+}
+
 function castHTML(item, extras, showAll){
   const cast = extras.cast || [];
   if (!cast.length) return "";
@@ -1484,7 +1573,7 @@ function openDetail(item){
   openSheet(renderFn, item.title);
   const top = S.sheetStack[S.sheetStack.length - 1];
   top.item = item;
-  top.mount = () => {};
+  top.mount = () => { ensureEpisodes(item); };
   top.mount();
   top.toggleCast = () => {
     showAllCast = !showAllCast;
@@ -1652,6 +1741,9 @@ async function openTmdbDetail(id, type){
       tmdbId: d.id, tmdbType: type, custom: true,
       key: norm(title) + "|" + (year || "")
     };
+    if (type === "tv"){
+      try { item.seasonsData = await fetchSeasonsData(d.id); item.episodesSource = "TMDB"; } catch(e){}
+    }
     S.tmdbItems.set(item.key, item);
     if (!$("#search").classList.contains("hidden")) closeSearch();
     openDetail(item);
@@ -1770,7 +1862,6 @@ document.addEventListener("click", ev => {
       const next = pickHero(tonightFiltered(), S.heroKey);
       S.heroKey = next ? next.key : null; refreshHeroOnly(); break;
     }
-    case "hero-roulette": runRoulette(); break;
     case "hero-seen": {
       const item = S.byKey.get(S.heroKey);
       if (item){ markSeen(item); S.heroKey = null; render(); }
@@ -1830,6 +1921,14 @@ document.addEventListener("click", ev => {
       const note = ($("#note-input") || {}).value || "";
       if (note.trim()) S.data.notes[item.key] = note.trim(); else delete S.data.notes[item.key];
       saveData(false);
+      break;
+    }
+    case "episode-open": {
+      const item = currentDetailItem();
+      if (!item) break;
+      const sn = (item.seasonsData || []).find(x => String(x.n) === el.getAttribute("data-season"));
+      const ep = sn && (sn.episodes || []).find(x => String(x.n) === el.getAttribute("data-ep"));
+      if (sn && ep) openSheet(() => episodeSheet(item, sn, ep), "S" + sn.n + " · E" + ep.n);
       break;
     }
     case "cast-toggle": {
