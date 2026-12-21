@@ -342,6 +342,12 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .search-inner{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(30px + env(safe-area-inset-bottom))}
 .search-top{display:flex;gap:10px;align-items:center}
 .search-top .search-input{margin-top:0;flex:1 1 auto;min-width:0}
+.tmdb-banner{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-top:16px;text-align:center}
+.tmdb-banner b{display:block;font-size:16px;margin-bottom:6px}
+.tmdb-banner p{color:var(--muted);font-size:14.5px;line-height:1.55}
+.tmdb-banner .btn{margin-top:14px}
+.settings-box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-top:26px;text-align:left}
+.settings-box .sub{margin-top:0}
 .cancel-btn{
   flex:0 0 auto;min-height:50px;padding:12px 16px;border-radius:14px;text-align:center;
   background:var(--card);border:1px solid var(--line);font-size:15px;font-weight:720;
@@ -454,7 +460,8 @@ const S = {
   seen: { q: "", genre: "", decade: "", dur: "", onlyMine: false, sort: "rating" },
   sheetStack: [],                          // [{render, scroll}]
   statLists: new Map(),
-  splashShown: false
+  splashShown: false,
+  tmdbKey: lsGet("ct_tmdb_key", "")
 };
 let posterSaveTimer = null, castSaveTimer = null;
 function persistPosters(){ clearTimeout(posterSaveTimer); posterSaveTimer = setTimeout(() => lsSet("ct_posters", JSON.stringify(S.posters)), 600); }
@@ -541,7 +548,7 @@ function migrateData(d){
       if (w.key && knownKeys.has(w.key) && !w.custom) return w.key;
       const found = w.title ? byTitle.get(norm(w.title)) : null;
       if (found && found.key) return found.key;
-      if (w.title) return { title: w.title, year: w.year || null, rating: num(w.rating) != null ? w.rating : (num(w.imdb) != null ? w.imdb : null), custom: true };
+      if (w.title){ const keep = Object.assign({}, w); keep.custom = true; if (num(keep.rating) == null && num(w.imdb) != null) keep.rating = w.imdb; return keep; }
     }
     return null;
   }).filter(Boolean);
@@ -835,12 +842,16 @@ function sectionLabel(item){
 function wlId(entry){ return typeof entry === "string" ? entry : ("custom:" + norm(entry.title) + "|" + (entry.year || "")); }
 function wlItem(entry){
   if (typeof entry === "string") return S.byKey.get(entry) || null;
-  return { title: entry.title, year: entry.year || null, rating: num(entry.rating), kind: "movie", genres: [], platforms: [], offers: [], custom: true, key: null };
+  if (entry.key && S.byKey.has(entry.key)) return S.byKey.get(entry.key);
+  return Object.assign({ kind: "movie", genres: [], platforms: [], offers: [] }, entry,
+    { title: entry.title, year: entry.year || null, rating: num(entry.rating), custom: true, key: entry.key || null });
 }
 function wlEntries(){ return S.data.watchlist.map(e => ({ entry: e, id: wlId(e), item: wlItem(e) })).filter(x => x.item); }
 function inWatchlist(item){
   const id = item.key || wlId(item);
-  return S.data.watchlist.some(e => wlId(e) === id || (typeof e !== "string" && norm(e.title) === norm(item.title)));
+  return S.data.watchlist.some(e => wlId(e) === id
+    || (typeof e !== "string" && item.tmdbId && e.tmdbId === item.tmdbId && (e.tmdbType || "") === (item.tmdbType || ""))
+    || (typeof e !== "string" && norm(e.title) === norm(item.title) && (!item.year || !e.year || +e.year === +item.year)));
 }
 function toggleWatchlist(item){
   if (inWatchlist(item)){
@@ -848,39 +859,65 @@ function toggleWatchlist(item){
     toast("Rimosso da Da vedere");
   } else {
     if (item.key && S.byKey.has(item.key)) S.data.watchlist.push(item.key);
+    else if (item.tmdbId || item.poster || item.desc) S.data.watchlist.push(Object.assign({}, item, { custom: true }));
     else S.data.watchlist.push({ title: item.title, year: item.year || null, rating: num(item.rating), custom: true });
     toast("Salvato in Da vedere");
   }
   saveData(true);
 }
 function markSeen(item){
-  if (item.key && S.watchedKeys.has(item.key)) return;
+  const isShow = item.kind === "show";
+  if (item.key && (isShow ? S.seriesKeys.has(item.key) : S.watchedKeys.has(item.key))) return;
   let moved = null;
-  if (item.key && S.catalogKeys.has(item.key)){
+  if (item.key && S.catalogKeys.has(item.key) && !isShow){
     const idx = S.data.catalog.findIndex(x => x.key === item.key);
     moved = S.data.catalog.splice(idx, 1)[0];
   } else if (item.key && S.byKey.has(item.key)){
     moved = S.byKey.get(item.key);
-    if (S.seriesKeys.has(item.key)) return; // le serie restano nelle serie
   } else {
-    moved = { title: item.title, year: item.year || null, rating: num(item.rating), kind: "movie",
-              genres: item.genres || [], platforms: item.platforms || [], offers: item.offers || [],
-              desc: item.desc || "", director: item.director || "", durationMin: item.durationMin || null, jw: item.jw || null };
-    moved.key = norm(moved.title) + "|" + (moved.year || "");
+    moved = Object.assign({}, item);
+    delete moved.custom;
+    moved.kind = isShow ? "show" : "movie";
+    moved.genres = item.genres || []; moved.platforms = item.platforms || []; moved.offers = item.offers || [];
+    if (!moved.key) moved.key = norm(moved.title) + "|" + (moved.year || "");
   }
-  if (!S.data.watched.some(x => x.key === moved.key)) S.data.watched.unshift(moved);
-  S.data.watchlist = S.data.watchlist.filter(e => wlId(e) !== moved.key && !(typeof e !== "string" && norm(e.title) === norm(moved.title)));
-  // aggiorna le saghe
+  const target = isShow ? S.data.series : S.data.watched;
+  if (!target.some(x => x.key === moved.key)) target.unshift(moved);
+  if (!isShow) S.data.catalog = S.data.catalog.filter(x => x.key !== moved.key);
+  S.data.watchlist = S.data.watchlist.filter(e => wlId(e) !== moved.key
+    && !(typeof e !== "string" && moved.tmdbId && e.tmdbId === moved.tmdbId)
+    && !(typeof e !== "string" && norm(e.title) === norm(moved.title) && (!moved.year || !e.year || +e.year === +moved.year)));
   (S.data.sagas || []).forEach(sg => {
     let changed = false;
-    (sg.chapters || []).forEach(ch => { if (!ch.seen && ((ch.key && ch.key === moved.key) || norm(ch.title) === norm(moved.title))){ ch.seen = true; if (!ch.key) ch.key = moved.key; changed = true; } });
+    (sg.chapters || []).forEach(ch => { if (!ch.seen && ((ch.key && ch.key === moved.key) || (norm(ch.title) === norm(moved.title) && (!ch.year || !moved.year || +ch.year === +moved.year)))){ ch.seen = true; if (!ch.key) ch.key = moved.key; changed = true; } });
     if (changed) sg.seen = sg.chapters.filter(c => c.seen).length;
   });
   rebuildIndex();
   saveData(true);
-  toast("Segnato come visto");
+  toast(isShow ? "Segnata come vista" : "Segnato come visto");
+  if (moved.collectionId && S.tmdbKey) updateSagaFromCollection(moved);
 }
-
+async function updateSagaFromCollection(item){
+  try {
+    const col = await tmdbFetch("/collection/" + item.collectionId, { language: "it-IT" });
+    const parts = (col.parts || []).filter(x => x.release_date).sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)));
+    if (parts.length < 3) return;
+    const name = String(col.name || item.collectionName || "").replace(/\s*-\s*Collezione$/i, "").trim() || item.title;
+    const chapters = parts.map(x => {
+      const year = +String(x.release_date).slice(0, 4) || null;
+      const key = norm(x.title) + "|" + (year || "");
+      const known = [...S.byKey.values()].find(it => it.tmdbId === x.id) || S.byKey.get(key);
+      return { title: x.title, year, rating: num(x.vote_average) != null ? Math.round(x.vote_average * 10) / 10 : null,
+        seen: !!(known && S.watchedKeys.has(known.key)), key: known ? known.key : key,
+        poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null, tmdbId: x.id, tmdbType: "movie" };
+    });
+    if (!S.data.sagas) S.data.sagas = [];
+    const idx = S.data.sagas.findIndex(sg => norm(sg.name) === norm(name) || (sg.chapters || []).some(ch => ch.tmdbId === item.tmdbId));
+    const saga = { name, chapters, seen: chapters.filter(c => c.seen).length, total: chapters.length };
+    if (idx >= 0) S.data.sagas[idx] = saga; else S.data.sagas.push(saga);
+    saveData(true);
+  } catch(e){}
+}
 /* ============================================================
    Tab bar e rendering principale
    ============================================================ */
@@ -1250,6 +1287,15 @@ function viewStatistiche(){
     if (platforms.length) html += '<h2 class="section-title">Piattaforme</h2>' + rankRows("plat", platforms);
   }
 
+  html += '<div class="settings-box"><h2 class="section-title" style="margin-top:0">Impostazioni</h2>'
+    + '<p class="sub">Chiave TMDB per cercare <b style="color:var(--text)">qualsiasi film o serie</b> dalla lente in alto. '
+    + (S.tmdbKey ? 'Chiave salvata su questo telefono ✓' : 'Non ancora inserita: senza chiave la ricerca copre solo i tuoi titoli.')
+    + ' La chiave resta solo su questo telefono, mai nel codice né nei dati. La crei gratis su themoviedb.org, in Impostazioni → API.</p>'
+    + '<div class="field"><label for="tmdb-key-input">Chiave API TMDB (v3 auth)</label>'
+    + '<input id="tmdb-key-input" type="password" placeholder="' + (S.tmdbKey ? "•••••••••••• (già salvata)" : "Incolla qui la tua chiave TMDB") + '" autocomplete="off" autocapitalize="none" autocorrect="off"></div>'
+    + '<button class="btn" style="margin-top:14px" data-act="tmdb-save">Salva chiave TMDB</button>'
+    + (S.tmdbKey ? '<button class="btn ghost" style="margin-top:10px" data-act="tmdb-remove">Rimuovi chiave TMDB</button>' : "")
+    + '</div>';
   html += '<div class="account-box"><p class="sub">Dati di <b style="color:var(--text)">' + esc(S.owner) + '</b> · repo privato <b style="color:var(--text)">' + esc(S.repo) + '</b></p>'
     + '<button class="btn ghost" style="margin-top:14px" data-act="reload-data">Aggiorna i dati dal repo</button>'
     + '<button class="btn danger" style="margin-top:10px" data-act="logout">Esci (rimuovi token e account)</button></div>';
@@ -1331,7 +1377,7 @@ function offersHTML(item){
   }
   return '<div class="rows" style="margin-top:0">' + dedup.map(o => {
     const label = OFFER_LABEL[o.type] || o.type || "";
-    const icon = providerIcon(o.name);
+    const icon = o.icon || providerIcon(o.name);
     const inner = (icon ? '<img class="offer-icon" alt="" loading="lazy" src="' + esc(icon) + '">' : '<span class="offer-icon-fallback">' + esc(initials(o.name)) + '</span>')
       + '<div class="offer-main"><div class="offer-name">' + esc(o.name) + '</div>'
       + '<div class="offer-type' + (o.type === "FLATRATE" || o.type === "FREE" ? " flat" : "") + '">' + esc(label) + '</div></div>'
@@ -1355,7 +1401,7 @@ function similarItems(item){
 }
 function detailHTML(item){
   const key = item.key;
-  const isSeen = key && S.watchedKeys.has(key);
+  const isSeen = key && (S.watchedKeys.has(key) || S.seriesKeys.has(key));
   const isShow = item.kind === "show";
   const saved = inWatchlist(item);
   const myRating = (key && S.data.ratings[key]) || 0;
@@ -1373,7 +1419,7 @@ function detailHTML(item){
     + (cachedPoster ? '<img class="detail-backdrop" alt="" src="' + esc(cachedPoster) + '">' : "")
     + '<div class="detail-hero-in">' + posterHTML(item, false)
     + '<h2>' + esc(item.title) + '</h2>'
-    + '<div class="detail-meta">' + (num(item.rating) != null ? '<span class="imdb">★ ' + fmtRating(item.rating) + ' IMDb</span>' + (metaBits.length ? " · " : "") : "") + esc(metaBits.join(" · ")) + '</div>'
+    + '<div class="detail-meta">' + (num(item.rating) != null ? '<span class="imdb">★ ' + fmtRating(item.rating) + ' ' + esc(item.ratingSource || "IMDb") + '</span>' + (metaBits.length ? " · " : "") : "") + esc(metaBits.join(" · ")) + '</div>'
     + ((item.genres || []).length ? '<div class="genre-chips">' + item.genres.map(g => '<span class="pchip">' + esc(g) + '</span>').join("") + '</div>' : "")
     + (item.blurb ? '<div class="blurb">' + esc(item.blurb) + '</div>' : "")
     + '</div></div>';
@@ -1383,12 +1429,12 @@ function detailHTML(item){
   html += '<div id="cast-box">' + castHTML(item, { cast: item.cast || [] }, false) + '</div>';
   // Azioni personali
   html += '<h2 class="section-title">La tua scheda</h2>';
-  if (isSeen) html += '<p class="center-note" style="margin:0 0 12px"><span class="pill seen">Già visto ✓</span></p>';
+  if (isSeen) html += '<p class="center-note" style="margin:0 0 12px"><span class="pill seen">' + (isShow ? "Già vista ✓" : "Già visto ✓") + '</span></p>';
   html += '<div class="btn-row" style="margin-top:0">'
     + '<button class="btn ghost' + (saved ? " on" : "") + '" data-act="detail-wl">' + (saved ? "In Da vedere ✓" : "Aggiungi a Da vedere") + '</button>'
-    + (isSeen || isShow
+    + (isSeen
         ? '<button class="btn ghost" data-act="detail-similar-scroll">Film simili</button>'
-        : '<button class="btn" data-act="detail-seen">Segna come visto</button>')
+        : '<button class="btn" data-act="detail-seen">' + (isShow ? "Segna come vista" : "Segna come visto") + '</button>')
     + '</div>';
   const starSvg = '<svg viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45l-5.8 3.05 1.1-6.45L2.6 9.45l6.5-.95z"/></svg>';
   html += '<p class="center-note">Il tuo voto</p><div class="stars">'
@@ -1407,7 +1453,7 @@ function castHTML(item, extras, showAll){
   const shown = showAll ? cast : cast.slice(0, 4);
   let html = '<h2 class="section-title">Cast</h2><div class="cast-grid">'
     + shown.map(p => {
-        return '<button class="actor" data-act="actor-open" data-name="' + esc(p.name) + '" data-person="' + esc(p.personId || "") + '" data-portrait="' + esc(p.portrait || "") + '">'
+        return '<button class="actor" data-act="actor-open" data-name="' + esc(p.name) + '" data-person="' + esc(p.personId || "") + '" data-tmdb-person="' + esc(p.tmdbId || "") + '" data-portrait="' + esc(p.portrait || "") + '">'
           + '<span class="face">' + esc(initials(p.name))
           + (p.portrait ? '<img alt="" loading="lazy" src="' + esc(p.portrait) + '">' : "")
           + '</span>'
@@ -1465,7 +1511,7 @@ function filmographyItem(t){
            poster: t[3] ? ("https://images.justwatch.com" + t[3]) : null, jw: t[5] || null,
            key: norm(title) + "|" + (year || ""), custom: true };
 }
-function actorSheet(name, personId, portrait){
+function actorSheet(name, personId, portrait, tmdbPersonId){
   let html = '<div class="actor-head"><span class="face">' + esc(initials(name))
     + (portrait ? '<img alt="" src="' + esc(portrait) + '">' : "") + '</span>'
     + '<h1 class="page" style="margin-top:12px">' + esc(name) + '</h1></div>'
@@ -1482,7 +1528,25 @@ function actorSheet(name, personId, portrait){
     const box = $("#actor-films"); if (box) { box.innerHTML = h; observePosters(box); }
   };
   const fallback = () => { const inv = actorInverse(name); renderLists(inv.seen, inv.toRecover, "Titoli con " + name + " presenti nei tuoi dati."); };
-  if (personId){
+  if (tmdbPersonId && S.tmdbKey){
+    tmdbFetch("/person/" + tmdbPersonId + "/combined_credits", { language: "it-IT" }).then(j => {
+      const seen = [], toRecover = [], used = new Set();
+      (j.cast || []).filter(x => x.media_type === "movie" || x.media_type === "tv")
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).forEach(x => {
+          const title = x.title || x.name; if (!title) return;
+          const year = +String(x.release_date || x.first_air_date || "").slice(0, 4) || null;
+          const known = [...S.byKey.values()].find(it => it.tmdbId === x.id)
+            || [...S.byKey.values()].find(it => norm(it.title) === norm(title) && (!year || Math.abs((+it.year || 0) - year) <= 1));
+          const item = known || { title, year, rating: num(x.vote_average) != null ? Math.round(x.vote_average * 10) / 10 : null,
+            ratingSource: "TMDB", kind: x.media_type === "tv" ? "show" : "movie", genres: [], platforms: [], offers: [],
+            poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null,
+            key: norm(title) + "|" + (year || ""), tmdbId: x.id, tmdbType: x.media_type, custom: true };
+          if (used.has(item.key)) return; used.add(item.key);
+          if (S.watchedKeys.has(item.key) || S.seriesKeys.has(item.key)) seen.push(item); else toRecover.push(item);
+        });
+      renderLists(seen, toRecover, "Filmografia TMDB: " + (seen.length + toRecover.length) + " titoli · " + seen.length + " già visti, " + toRecover.length + " da recuperare.");
+    }).catch(fallback);
+  } else if (personId){
     const shard = "filmography-" + (Math.abs(+personId) % 20) + ".json";
     ghFile(shard).then(data => {
       const entry = data && data[String(personId)];
@@ -1499,21 +1563,131 @@ function actorSheet(name, personId, portrait){
   return html;
 }
 
+
+/* ============================================================
+   Ricerca globale TMDB (qualsiasi film o serie)
+   La chiave è dell'utente, salvata solo in localStorage.
+   ============================================================ */
+S.tmdbItems = new Map();
+async function tmdbFetch(path, params){
+  const qs = new URLSearchParams(Object.assign({}, params || {}, { api_key: S.tmdbKey }));
+  const r = await fetch("https://api.themoviedb.org/3" + path + "?" + qs.toString());
+  if (!r.ok){ const err = new Error("TMDB " + r.status); err.status = r.status; throw err; }
+  return r.json();
+}
+function shortDesc(text){
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const banned = /colpo di scena|twist|finale (sorprendente|inaspettato|a sorpresa)|rivelazione finale|spoiler/i;
+  const sentences = clean.match(/[^.!?]+[.!?]+/g) || [clean];
+  const picked = [];
+  for (const sn of sentences){
+    if (banned.test(sn)) continue;
+    picked.push(sn.trim());
+    if (picked.length >= 2 || picked.join(" ").length > 260) break;
+  }
+  let out = picked.join(" ");
+  if (out.length > 340) out = out.slice(0, 337).replace(/\s+\S*$/, "") + "…";
+  return out;
+}
+function tmdbKnown(id, type, title, year){
+  return [...S.byKey.values()].find(it => it.tmdbId === id && (it.tmdbType || type) === type)
+    || [...S.byKey.values()].find(it => norm(it.title) === norm(title) && (!year || Math.abs((+it.year || 0) - year) <= 1))
+    || null;
+}
+function tmdbResultItem(x){
+  const type = x.media_type;
+  const title = x.title || x.name || "";
+  const year = +String(x.release_date || x.first_air_date || "").slice(0, 4) || null;
+  const known = tmdbKnown(x.id, type, title, year);
+  const item = known || { title, year, rating: num(x.vote_average) != null && x.vote_average > 0 ? Math.round(x.vote_average * 10) / 10 : null,
+    ratingSource: "TMDB", kind: type === "tv" ? "show" : "movie", genres: [], platforms: [], offers: [],
+    desc: shortDesc(x.overview), poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null,
+    key: norm(title) + "|" + (year || ""), tmdbId: x.id, tmdbType: type, custom: true };
+  S.tmdbItems.set(item.key, item);
+  return { item, known: !!known, type };
+}
+async function openTmdbDetail(id, type){
+  toast("Carico la scheda da TMDB…");
+  try {
+    const d = await tmdbFetch("/" + type + "/" + id, { language: "it-IT", append_to_response: "credits,videos,watch/providers" });
+    const title = d.title || d.name || "";
+    const year = +String(d.release_date || d.first_air_date || "").slice(0, 4) || null;
+    const known = tmdbKnown(d.id, type, title, year);
+    if (known){ openDetail(known); return; }
+    let videos = ((d.videos || {}).results || []);
+    if (!videos.some(v => v.site === "YouTube")){
+      try { videos = ((await tmdbFetch("/" + type + "/" + id + "/videos", { language: "en-US" })).results || []); } catch(e){}
+    }
+    const yt = videos.filter(v => v.site === "YouTube" && v.key)
+      .sort((a, b) => ((b.type === "Trailer") - (a.type === "Trailer")) || ((b.official ? 1 : 0) - (a.official ? 1 : 0)))[0];
+    const crew = ((d.credits || {}).crew || []);
+    const directors = crew.filter(c => c.job === "Director").map(c => c.name);
+    const creators = (d.created_by || []).map(c => c.name);
+    const wp = (((d["watch/providers"] || {}).results || {}).IT) || {};
+    const offerMap = [["flatrate", "FLATRATE"], ["free", "FREE"], ["ads", "ADS"], ["rent", "RENT"], ["buy", "BUY"]];
+    const offers = [];
+    offerMap.forEach(([field, label]) => (wp[field] || []).forEach(pr => offers.push({
+      name: pr.provider_name, type: label, price: null, url: wp.link || null,
+      icon: pr.logo_path ? "https://image.tmdb.org/t/p/w92" + pr.logo_path : null
+    })));
+    const item = {
+      title, year, kind: type === "tv" ? "show" : "movie",
+      rating: num(d.vote_average) != null && d.vote_average > 0 ? Math.round(d.vote_average * 10) / 10 : null, ratingSource: "TMDB",
+      director: (type === "tv" ? creators : directors).join(", "),
+      durationMin: d.runtime || null,
+      seasons: d.number_of_seasons || null, episodes: d.number_of_episodes || null,
+      episodeRuntimeMin: (d.episode_run_time && d.episode_run_time[0]) || null,
+      genres: (d.genres || []).map(g => g.name),
+      desc: shortDesc(d.overview),
+      poster: d.poster_path ? "https://image.tmdb.org/t/p/w500" + d.poster_path : null,
+      cast: (((d.credits || {}).cast) || []).slice(0, 12).map(c => ({
+        name: c.name, character: c.character || "", tmdbId: c.id,
+        portrait: c.profile_path ? "https://image.tmdb.org/t/p/w185" + c.profile_path : null
+      })),
+      trailer: yt ? yt.key : null,
+      offers, platforms: [...new Set(offers.map(o => o.name))],
+      collectionId: d.belongs_to_collection ? d.belongs_to_collection.id : null,
+      collectionName: d.belongs_to_collection ? d.belongs_to_collection.name : null,
+      tmdbId: d.id, tmdbType: type, custom: true,
+      key: norm(title) + "|" + (year || "")
+    };
+    S.tmdbItems.set(item.key, item);
+    if (!$("#search").classList.contains("hidden")) closeSearch();
+    openDetail(item);
+  } catch(e){
+    toast(e.status === 401 ? "Chiave TMDB non valida: controllala nelle Impostazioni (tab Statistiche)." : "TMDB non raggiungibile (" + (e.status || "rete") + "). Riprova tra poco.", true, true);
+  }
+}
+
 /* ---------------- Ricerca globale ---------------- */
 function openSearch(){
   const box = $("#search");
   box.innerHTML = '<div class="search-inner"><div class="search-top">'
-    + '<input class="search-input" id="global-q" type="search" placeholder="Cerca tra visti, proposte, serie…" autocomplete="off">'
+    + '<input class="search-input" id="global-q" type="search" placeholder="Cerca qualsiasi film o serie…" autocomplete="off">'
     + '<button class="cancel-btn" data-act="search-close">Chiudi</button></div>'
-    + '<div id="search-results"><p class="center-note" style="margin-top:26px">Cerca un titolo o un regista in tutta la tua libreria.</p></div></div>';
+    + '<div id="search-results"></div></div>';
   box.classList.remove("hidden");
   box.scrollTop = 0;
   const input = $("#global-q");
+  const out = $("#search-results");
+  const hint = () => {
+    out.innerHTML = (S.tmdbKey
+      ? '<p class="center-note" style="margin-top:26px">Cerca in tutta la tua libreria e in <b>tutto il catalogo TMDB</b>: qualsiasi film o serie esistente.</p>'
+      : '<div class="tmdb-banner"><b>Cerca qualsiasi film o serie</b>'
+        + '<p>Per ora la ricerca copre solo i tuoi titoli. Aggiungi la tua chiave TMDB gratuita nelle Impostazioni e potrai cercare ogni film e serie esistente, con copertina, cast, trailer e dove guardarlo.</p>'
+        + '<button class="btn" data-act="tmdb-settings">Vai alle Impostazioni</button></div>'
+        + '<p class="center-note" style="margin-top:18px">Intanto puoi cercare tra visti, proposte e serie.</p>');
+  };
+  hint();
   setTimeout(() => input.focus(), 60);
+  let timer = null, seq = 0;
   input.addEventListener("input", () => {
-    const q = norm(input.value);
-    const out = $("#search-results");
-    if (q.length < 2){ out.innerHTML = '<p class="center-note" style="margin-top:26px">Scrivi almeno due lettere.</p>'; return; }
+    const raw = input.value.trim();
+    const q = norm(raw);
+    const mySeq = ++seq;
+    clearTimeout(timer);
+    if (q.length < 2){ hint(); return; }
     const pool = [...S.data.watched, ...S.data.catalog, ...S.data.series,
       ...wlEntries().map(x => x.item).filter(it => !it.key || !S.byKey.has(it.key))];
     const seenKeys = new Set(), results = [];
@@ -1526,12 +1700,43 @@ function openSearch(){
       const aStart = norm(a.title).indexOf(q) === 0 ? 0 : 1, bStart = norm(b.title).indexOf(q) === 0 ? 0 : 1;
       return aStart - bStart || (b.rating || 0) - (a.rating || 0);
     });
-    const top = results.slice(0, 60);
-    out.innerHTML = top.length
-      ? '<p class="sub" style="margin-top:16px">' + results.length + (results.length === 1 ? " risultato" : " risultati") + '</p><div class="rows">'
-        + top.map(it => rowHTML(it, { right: '<span class="pill">' + esc(sectionLabel(it)) + '</span>' })).join("") + '</div>'
-      : '<div class="empty" style="margin-top:20px"><b>Nessun risultato</b>Prova con un altro titolo.</div>';
+    const localHTML = results.length
+      ? '<h2 class="section-title">Nella tua libreria (' + results.length + ')</h2><div class="rows" style="margin-top:0">'
+        + results.slice(0, 30).map(it => rowHTML(it, { right: '<span class="pill">' + esc(sectionLabel(it)) + '</span>' })).join("") + '</div>'
+      : "";
+    if (!S.tmdbKey){
+      out.innerHTML = localHTML || '<div class="empty" style="margin-top:20px"><b>Nessun risultato nella tua libreria</b>Aggiungi la chiave TMDB nelle Impostazioni per cercare qualsiasi film o serie.</div>';
+      observePosters(out);
+      return;
+    }
+    out.innerHTML = localHTML + '<h2 class="section-title">Tutti i film e le serie · TMDB</h2><div class="loading">Cerco in tutto il catalogo…</div>';
     observePosters(out);
+    timer = setTimeout(async () => {
+      try {
+        const j = await tmdbFetch("/search/multi", { query: raw, language: "it-IT", include_adult: "false", page: "1" });
+        if (mySeq !== seq) return;
+        const hits = (j.results || []).filter(x => x.media_type === "movie" || x.media_type === "tv").slice(0, 30);
+        const tmdbHTML = hits.length
+          ? '<h2 class="section-title">Tutti i film e le serie · TMDB</h2><div class="rows" style="margin-top:0">'
+            + hits.map(x => {
+                const { item, known, type } = tmdbResultItem(x);
+                const label = known ? sectionLabel(item) : (type === "tv" ? "Serie TV" : "Film");
+                return '<div class="row" role="button" tabindex="0" data-act="tmdb-open" data-id="' + x.id + '" data-type="' + type + '">'
+                  + posterHTML(item, false)
+                  + '<div class="row-main"><div class="row-title">' + esc(item.title) + '</div>'
+                  + '<div class="row-meta">' + (num(item.rating) != null ? '<span class="imdb">★ ' + fmtRating(item.rating) + ' TMDB</span>' + (item.year ? " · " : "") : "") + esc(item.year || "") + '</div></div>'
+                  + '<span class="pill' + (known ? " seen" : "") + '">' + esc(label) + '</span></div>';
+              }).join("") + '</div>'
+          : '<h2 class="section-title">Tutti i film e le serie · TMDB</h2><div class="empty"><b>Nessun risultato su TMDB</b>Prova con un altro titolo.</div>';
+        out.innerHTML = localHTML + tmdbHTML;
+        observePosters(out);
+      } catch(e){
+        if (mySeq !== seq) return;
+        out.innerHTML = localHTML + '<div class="empty" style="margin-top:20px"><b>Ricerca TMDB non riuscita</b>'
+          + (e.status === 401 ? 'Chiave TMDB non valida: controllala nelle Impostazioni, tab Statistiche.' : 'Connessione assente o TMDB irraggiungibile, riprova tra poco.') + '</div>';
+        observePosters(out);
+      }
+    }, 350);
   });
 }
 function closeSearch(){ $("#search").classList.add("hidden"); $("#search").innerHTML = ""; }
@@ -1635,12 +1840,32 @@ document.addEventListener("click", ev => {
     case "actor-open": {
       const name = el.getAttribute("data-name");
       const personId = el.getAttribute("data-person"), portrait = el.getAttribute("data-portrait");
-      openSheet(() => actorSheet(name, personId, portrait), name);
+      const tmdbPerson = el.getAttribute("data-tmdb-person");
+      openSheet(() => actorSheet(name, personId, portrait, tmdbPerson), name);
       break;
     }
+    case "tmdb-open": openTmdbDetail(el.getAttribute("data-id"), el.getAttribute("data-type")); break;
+    case "tmdb-settings": closeSearch(); switchTab("statistiche"); break;
+    case "tmdb-save": {
+      const input = $("#tmdb-key-input");
+      const value = input ? input.value.trim() : "";
+      if (!value){ toast("Incolla prima la chiave TMDB.", true); break; }
+      const prev = S.tmdbKey; S.tmdbKey = value;
+      toast("Verifico la chiave TMDB…");
+      tmdbFetch("/configuration", {}).then(() => {
+        lsSet("ct_tmdb_key", value);
+        toast("Chiave TMDB salvata: ora puoi cercare qualsiasi film");
+        render();
+      }).catch(e => {
+        S.tmdbKey = prev;
+        toast(e.status === 401 ? "Chiave TMDB non valida, controlla di aver copiato la API Key v3." : "Verifica non riuscita (" + (e.status || "rete") + "), riprova.", true, true);
+      });
+      break;
+    }
+    case "tmdb-remove": S.tmdbKey = ""; lsDel("ct_tmdb_key"); toast("Chiave TMDB rimossa da questo telefono"); render(); break;
     case "actor-save": {
       ev.stopPropagation();
-      const item = S.byKey.get(key) || findItem(key, title, year);
+      const item = S.byKey.get(key) || S.tmdbItems.get(key) || findItem(key, title, year);
       if (item && !inWatchlist(item)){ toggleWatchlist(item); refreshSheet(); }
       break;
     }
@@ -1811,7 +2036,7 @@ async function reloadData(){
   if (ok){ S.tab = tab; render(); toast("Dati aggiornati"); }
 }
 function logout(){
-  lsDel("ct_token"); lsDel("ct_owner"); lsDel("ct_repo");
+  lsDel("ct_token"); lsDel("ct_owner"); lsDel("ct_repo"); lsDel("ct_tmdb_key");
   location.reload();
 }
 
