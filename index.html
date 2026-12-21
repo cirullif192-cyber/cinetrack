@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cinetrack">
+<meta name="theme-color" content="#0b0e14">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Cinetrack</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:#0b0e14;color:#fff;font-family:-apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 96px}
+h1{font-size:34px;padding:20px 0 4px}.sub{color:#9aa4b2;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:#161c26;border-radius:16px;padding:12px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
+.poster{aspect-ratio:2/3;border-radius:12px;background:linear-gradient(160deg,#243044,#10151f);display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;font-weight:700;font-size:15px;line-height:1.25}
+.meta{color:#f5c518;font-size:13px;margin-top:8px;text-align:center}.yr{color:#9aa4b2}
+input[type=search],input[type=password],input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid #2a3344;background:#161c26;color:#fff;font-size:16px;margin:10px 0}
+button{background:#f5c518;color:#111;border:0;border-radius:14px;padding:14px 18px;font-weight:700;font-size:16px;width:100%;cursor:pointer}
+button.ghost{background:#161c26;color:#fff;border:1px solid #2a3344;margin-top:10px}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(16,21,31,.92);backdrop-filter:blur(14px);display:flex;justify-content:space-around;padding:10px 4px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #232c3d}
+nav button{background:none;color:#9aa4b2;width:auto;padding:6px 8px;font-size:12px}nav button.on{color:#f5c518}
+.sheet{position:fixed;inset:0;background:#0b0e14;padding:calc(20px + env(safe-area-inset-top)) 20px 40px;overflow:auto;z-index:5}
+.stars{font-size:34px;letter-spacing:8px;text-align:center;margin:18px 0}.stars span{cursor:pointer;color:#39445a}.stars span.on{color:#f5c518}
+.stat{background:#161c26;border-radius:16px;padding:18px;margin:10px 0;text-align:center}.stat b{font-size:30px;color:#f5c518;display:block}
+.hidden{display:none}.center{text-align:center}
+</style></head><body>
+<div id="login" class="hidden">
+<h1>🎬 Cinetrack</h1><p class="sub">Inserisci il tuo token GitHub per accedere ai tuoi dati. Resta salvato solo su questo telefono.</p>
+<input type="password" id="token" placeholder="github_pat_..." autocomplete="off">
+<button id="go">Entra</button><p class="sub" id="err"></p>
+</div>
+<div id="app" class="hidden">
+<h1 id="title">Stasera</h1><p class="sub" id="subtitle"></p>
+<div id="view"></div>
+<nav id="nav"></nav>
+</div>
+<div id="sheet" class="sheet hidden"></div>
+<script>
+const OWNER='cirullif192-cyber',REPO='cinetrack-data',PATH='data.json';
+let token=localStorage.getItem('ct_token')||'',data=null,sha=null,tab='Stasera';
+const $=id=>document.getElementById(id);
+async function api(method,body){
+ const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}`,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(!r.ok)throw new Error(r.status);return r.json();
+}
+async function load(){
+ const j=await api('GET');sha=j.sha;
+ data=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));
+ $('login').classList.add('hidden');$('app').classList.remove('hidden');render();
+}
+async function save(){
+ const content=btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+ const j=await api('PUT',{message:'Cinetrack update',content,sha});sha=j.content.sha;
+}
+function card(f,onclick){const d=document.createElement('div');d.className='card';
+ d.innerHTML=`<div class="poster">${f.title}</div><div class="meta">★ ${f.imdb.toFixed(1)} <span class="yr">· ${f.year}</span></div>`;
+ d.onclick=()=>sheet(f);return d;}
+function grid(list){const g=document.createElement('div');g.className='grid';list.forEach(f=>g.appendChild(card(f)));return g;}
+function sheet(f){
+ const s=$('sheet');const r=data.ratings[f.title]||0;const inW=data.watchlist.some(w=>w.title===f.title);
+ s.innerHTML=`<button class="ghost" onclick="document.getElementById('sheet').classList.add('hidden')">‹ Indietro</button>
+ <h1 class="center">${f.title}</h1><p class="sub center">${f.year} · IMDb ★ ${f.imdb.toFixed(1)}</p>
+ <p class="sub center">Il tuo voto</p><div class="stars">${[1,2,3,4,5].map(i=>`<span data-i="${i}" class="${i<=r?'on':''}">★</span>`).join('')}</div>
+ <button id="wl">${inW?'Rimuovi da Da vedere':'Aggiungi a Da vedere'}</button>`;
+ s.classList.remove('hidden');s.scrollTop=0;
+ s.querySelectorAll('.stars span').forEach(el=>el.onclick=async()=>{data.ratings[f.title]=+el.dataset.i;await save();sheet(f);});
+ $('wl').onclick=async()=>{data.watchlist=inW?data.watchlist.filter(w=>w.title!==f.title):[...data.watchlist,f];await save();sheet(f);};
+}
+function render(){
+ $('title').textContent=tab;const v=$('view');v.innerHTML='';
+ const tabs=['Stasera','Visti','Da vedere','Serie TV','Statistiche'];
+ $('nav').innerHTML=tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${t}</button>`).join('');
+ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
+ if(tab==='Stasera'){$('subtitle').textContent='Un film da rivedere, scelto per te';
+   const pick=data.films[Math.floor(Math.random()*data.films.length)];
+   v.appendChild(grid([pick]));
+   const b=document.createElement('button');b.textContent='🎲 Un altro';b.style.marginTop='14px';b.onclick=render;v.appendChild(b);}
+ if(tab==='Visti'){$('subtitle').textContent=data.films.length+' film visti';
+   const inp=document.createElement('input');inp.type='search';inp.placeholder='Cerca un film…';v.appendChild(inp);
+   const holder=document.createElement('div');v.appendChild(holder);
+   const draw=q=>{holder.innerHTML='';holder.appendChild(grid(data.films.filter(f=>f.title.toLowerCase().includes(q.toLowerCase()))));};
+   inp.oninput=()=>draw(inp.value);draw('');}
+ if(tab==='Da vedere'){$('subtitle').textContent=data.watchlist.length+' film in lista';
+   v.appendChild(data.watchlist.length?grid(data.watchlist):Object.assign(document.createElement('p'),{className:'sub',textContent:'Lista vuota: aggiungi film dalla loro scheda.'}));}
+ if(tab==='Serie TV'){$('subtitle').textContent=data.series.length+' serie viste';v.appendChild(grid(data.series));}
+ if(tab==='Statistiche'){$('subtitle').textContent='I tuoi numeri';
+   const avg=(data.films.reduce((a,f)=>a+f.imdb,0)/data.films.length).toFixed(1);
+   const top=data.films.filter(f=>f.imdb>=8).length;
+   v.innerHTML=`<div class="stat"><b>${data.films.length}</b>film visti</div><div class="stat"><b>${avg}</b>voto IMDb medio</div><div class="stat"><b>${top}</b>film da 8.0 in su</div><div class="stat"><b>${data.series.length}</b>serie TV</div><div class="stat"><b>${Object.keys(data.ratings).length}</b>film votati da te</div>`;
+   const b=document.createElement('button');b.className='ghost';b.textContent='Esci (rimuovi token)';b.onclick=()=>{localStorage.removeItem('ct_token');location.reload();};v.appendChild(b);}
+}
+$('go').onclick=async()=>{token=$('token').value.trim();try{await load();localStorage.setItem('ct_token',token);}catch(e){$('err').textContent='Token non valido o senza accesso al repo dati.';}};
+if(token){load().catch(()=>{$('login').classList.remove('hidden');});}else{$('login').classList.remove('hidden');}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
