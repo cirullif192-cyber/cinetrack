@@ -1137,13 +1137,12 @@ function viewVisti(){
     if (f.onlyMine && !S.data.ratings[it.key]) return false;
     return true;
   });
+  if (!["rating", "yearAsc", "yearDesc", "title"].includes(f.sort)) f.sort = "rating";
   const sorters = {
-    rating: (a, b) => (b.rating || 0) - (a.rating || 0),
-    yearDesc: (a, b) => (b.year || 0) - (a.year || 0),
-    yearAsc: (a, b) => (a.year || 9999) - (b.year || 9999),
-    duration: (a, b) => (b.durationMin || 0) - (a.durationMin || 0),
-    title: (a, b) => a.title.localeCompare(b.title, "it"),
-    mine: (a, b) => (S.data.ratings[b.key] || 0) - (S.data.ratings[a.key] || 0) || (b.rating || 0) - (a.rating || 0)
+    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, "it"),
+    yearAsc: (a, b) => (a.year || 9999) - (b.year || 9999) || a.title.localeCompare(b.title, "it"),
+    yearDesc: (a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title, "it"),
+    title: (a, b) => a.title.localeCompare(b.title, "it")
   };
   list = [...list].sort(sorters[f.sort] || sorters.rating);
   let html = '<h1 class="page">Film visti</h1>'
@@ -1153,7 +1152,9 @@ function viewVisti(){
     + selectHTML("s-genre", "Genere", genres, f.genre, "Tutti i generi")
     + selectHTML("s-decade", "Decennio", decades, f.decade, "Tutti gli anni")
     + selectHTML("s-dur", "Durata", [["short","Corti (≤ 1 h 40)"],["mid","Medi (1 h 40 – 2 h 20)"],["long","Lunghi (> 2 h 20)"]], f.dur, "Qualsiasi durata")
-    + selectHTML("s-sort", "Ordina per", [["rating","Voto IMDb"],["mine","Il mio voto"],["yearDesc","Anno (recenti)"],["yearAsc","Anno (vecchi)"],["duration","Durata"],["title","Titolo"]], f.sort, "Voto IMDb")
+    + '<div class="field"><label for="s-sort">Ordina per</label><div class="select-wrap"><select id="s-sort" data-filter="s-sort">'
+    + [["rating","Voto IMDb"],["yearAsc","Anno (crescente)"],["yearDesc","Anno (decrescente)"],["title","Alfabetico"]].map(o => '<option value="' + o[0] + '"' + (f.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>').join("")
+    + '</select></div></div>'
     + '</div>'
     + '<div class="chips"><button class="chip' + (f.onlyMine ? " on" : "") + '" data-act="seen-only-mine">Solo quelli votati da me</button></div>';
   if (!watched.length) html += '<div class="empty" style="margin-top:18px"><b>Ancora nessun film visto</b>I film che segnerai come visti compariranno qui.</div>';
