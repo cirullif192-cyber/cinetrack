@@ -307,6 +307,11 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
   background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-height:58px;
 }
 .offer-main{flex:1 1 auto;min-width:0}
+.offer-icon{flex:0 0 auto;width:42px;height:42px;border-radius:10px;object-fit:cover;background:#fff}
+.offer-icon-fallback{flex:0 0 auto;width:42px;height:42px;border-radius:10px;background:linear-gradient(150deg,#2a3850,#141c2a);display:flex;align-items:center;justify-content:center;font-weight:850;color:var(--accent);font-size:17px}
+.pchip img{width:18px;height:18px;border-radius:5px;vertical-align:-4px;margin-right:6px;object-fit:cover;background:#fff}
+.actor-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:10px}
+.actor-head .face{width:104px;max-width:104px;font-size:34px}
 .offer-name{font-size:15.5px;font-weight:720;line-height:1.3;overflow-wrap:anywhere}
 .offer-type{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.3}
 .offer-type.flat{color:var(--accent);font-weight:700}
@@ -474,8 +479,25 @@ function toast(msg, isError, sticky){
 $("#toast").addEventListener("click", () => { $("#toast").className = ""; });
 
 /* ---------------- GitHub Contents API ---------------- */
-function ghUrl(){ return "https://api.github.com/repos/" + encodeURIComponent(S.owner) + "/" + encodeURIComponent(S.repo) + "/contents/data.json"; }
+function ghUrl(file){ return "https://api.github.com/repos/" + encodeURIComponent(S.owner) + "/" + encodeURIComponent(S.repo) + "/contents/" + (file || "data.json"); }
+async function ghFile(file){
+  const r = await fetch(ghUrl(file), { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github.raw+json" } });
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  return JSON.parse(await r.text());
+}
 async function gh(method, body){
+  if (method === "GET"){
+    // Raw: la Contents API classica non restituisce il contenuto sopra 1 MB.
+    const [rawR, treeR] = await Promise.all([
+      fetch(ghUrl(), { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github.raw+json" } }),
+      fetch("https://api.github.com/repos/" + encodeURIComponent(S.owner) + "/" + encodeURIComponent(S.repo) + "/git/trees/main?recursive=1",
+        { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github+json" } })
+    ]);
+    if (!rawR.ok){ const err = new Error("GitHub " + rawR.status); err.status = rawR.status; throw err; }
+    let sha = null;
+    try { const tree = await treeR.json(); const entry = (tree.tree || []).find(e => e.path === "data.json"); sha = entry && entry.sha; } catch(e){}
+    return { sha, content: await rawR.text(), raw: true };
+  }
   const r = await fetch(ghUrl(), {
     method,
     headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github+json", "Content-Type": "application/json" },
@@ -770,7 +792,7 @@ function initials(name){
 function posterHTML(item, badge){
   const pkey = posterKey(item);
   S.posterRegistry.set(pkey, item);
-  const cached = S.posters[pkey];
+  const cached = item.poster || S.posters[pkey];
   const mine = item.key && S.data.ratings[item.key];
   return '<div class="poster" data-pkey="' + esc(pkey) + '">'
     + (badge && num(item.rating) != null ? '<span class="badge">★ ' + fmtRating(item.rating) + '</span>' : "")
@@ -924,7 +946,7 @@ function platformChips(item){
   const names = uniqueSorted(offers.map(o => o.name));
   const list = names.length ? names : uniqueSorted(item.platforms || []);
   if (!list.length) return "";
-  return '<div class="platforms">' + list.slice(0, 5).map(n => '<span class="pchip flat">' + esc(n) + '</span>').join("") + '</div>';
+  return '<div class="platforms">' + list.slice(0, 5).map(n => '<span class="pchip flat">' + providerIconImg(n) + esc(n) + '</span>').join("") + '</div>';
 }
 function heroHTML(item){
   if (!item) return '<div class="empty" style="margin-top:18px"><b>Nessun film con questi filtri</b>Prova ad allargare un po’ la scelta.</div>'
@@ -1121,7 +1143,7 @@ function sagaSheet(sg){
   const seen = sg.seen != null ? sg.seen : (sg.chapters || []).filter(c => c.seen).length;
   const pct = total ? Math.round(seen / total * 100) : 0;
   const rows = (sg.chapters || []).map((ch, i) => {
-    const item = (ch.key && S.byKey.get(ch.key)) || { title: ch.title, year: ch.year || null, rating: num(ch.rating), kind: "movie", genres: [], platforms: [], offers: [], key: ch.key || null };
+    const item = (ch.key && S.byKey.get(ch.key)) || { title: ch.title, year: ch.year || null, rating: num(ch.rating), kind: "movie", genres: [], platforms: [], offers: [], poster: ch.poster || null, jw: ch.jw || null, key: ch.key || null };
     let right;
     if (ch.seen) right = '<span class="pill seen">Visto</span>';
     else if (inWatchlist(item)) right = '<span class="pill on">In Da vedere</span>';
@@ -1293,6 +1315,8 @@ function findItem(key, title, year){
 }
 const OFFER_LABEL = { FLATRATE: "Abbonamento", FREE: "Gratis", ADS: "Gratis con pubblicità", RENT: "Noleggio", BUY: "Acquisto" };
 const OFFER_ORDER = { FLATRATE: 0, FREE: 1, ADS: 2, RENT: 3, BUY: 4 };
+function providerIcon(name){ return (S.data && S.data.providerIcons && S.data.providerIcons[name]) || null; }
+function providerIconImg(name){ const u = providerIcon(name); return u ? '<img alt="" loading="lazy" src="' + esc(u) + '">' : ""; }
 function offersHTML(item){
   const offers = [...(item.offers || [])]
     .filter(o => o && o.name)
@@ -1301,13 +1325,15 @@ function offersHTML(item){
   offers.forEach(o => { const k = o.name + "|" + o.type; if (!seen.has(k)){ seen.add(k); dedup.push(o); } });
   if (!dedup.length){
     const plats = uniqueSorted(item.platforms || []);
-    if (plats.length) return '<div class="platforms" style="padding:0">' + plats.map(n => '<span class="pchip">' + esc(n) + '</span>').join("") + '</div>'
+    if (plats.length) return '<div class="platforms" style="padding:0">' + plats.map(n => '<span class="pchip">' + providerIconImg(n) + esc(n) + '</span>').join("") + '</div>'
       + '<p class="center-note" style="text-align:left">Piattaforme note, ma nessun link diretto disponibile.</p>';
     return '<div class="empty"><b>Nessuna offerta trovata</b>Al momento non risulta disponibile in streaming, noleggio o acquisto in Italia.</div>';
   }
   return '<div class="rows" style="margin-top:0">' + dedup.map(o => {
     const label = OFFER_LABEL[o.type] || o.type || "";
-    const inner = '<div class="offer-main"><div class="offer-name">' + esc(o.name) + '</div>'
+    const icon = providerIcon(o.name);
+    const inner = (icon ? '<img class="offer-icon" alt="" loading="lazy" src="' + esc(icon) + '">' : '<span class="offer-icon-fallback">' + esc(initials(o.name)) + '</span>')
+      + '<div class="offer-main"><div class="offer-name">' + esc(o.name) + '</div>'
       + '<div class="offer-type' + (o.type === "FLATRATE" || o.type === "FREE" ? " flat" : "") + '">' + esc(label) + '</div></div>'
       + (o.price ? '<span class="offer-price">' + esc(o.price) + '</span>' : "")
       + '<span class="chev">›</span>';
@@ -1334,7 +1360,7 @@ function detailHTML(item){
   const saved = inWatchlist(item);
   const myRating = (key && S.data.ratings[key]) || 0;
   const myNote = (key && S.data.notes[key]) || "";
-  const cachedPoster = S.posters[posterKey(item)];
+  const cachedPoster = item.poster || S.posters[posterKey(item)];
   const metaBits = [];
   if (item.year) metaBits.push(String(item.year));
   if (isShow){
@@ -1352,9 +1378,9 @@ function detailHTML(item){
     + (item.blurb ? '<div class="blurb">' + esc(item.blurb) + '</div>' : "")
     + '</div></div>';
   if (item.desc) html += '<p class="desc">' + esc(item.desc) + '</p>';
-  html += '<div id="trailer-box"></div>';
+  html += '<div id="trailer-box">' + trailerHTML({ trailer: item.trailer || null }) + '</div>';
   html += '<h2 class="section-title">Dove guardarlo</h2>' + offersHTML(item);
-  html += '<div id="cast-box"><h2 class="section-title">Cast</h2><div class="loading">Carico il cast…</div></div>';
+  html += '<div id="cast-box">' + castHTML(item, { cast: item.cast || [] }, false) + '</div>';
   // Azioni personali
   html += '<h2 class="section-title">La tua scheda</h2>';
   if (isSeen) html += '<p class="center-note" style="margin:0 0 12px"><span class="pill seen">Già visto ✓</span></p>';
@@ -1381,10 +1407,9 @@ function castHTML(item, extras, showAll){
   const shown = showAll ? cast : cast.slice(0, 4);
   let html = '<h2 class="section-title">Cast</h2><div class="cast-grid">'
     + shown.map(p => {
-        const srcs = faceSrcs(p);
-        return '<button class="actor" data-act="actor-open" data-name="' + esc(p.name) + '">'
+        return '<button class="actor" data-act="actor-open" data-name="' + esc(p.name) + '" data-person="' + esc(p.personId || "") + '" data-portrait="' + esc(p.portrait || "") + '">'
           + '<span class="face">' + esc(initials(p.name))
-          + (srcs.length ? '<img alt="" loading="lazy" data-face="1" data-srcs="' + esc(srcs.slice(1).join("|")) + '" src="' + esc(srcs[0]) + '">' : "")
+          + (p.portrait ? '<img alt="" loading="lazy" src="' + esc(p.portrait) + '">' : "")
           + '</span>'
           + '<div class="a-name">' + esc(p.name) + '</div>'
           + (p.character ? '<div class="a-char">' + esc(p.character) + '</div>' : "")
@@ -1413,56 +1438,64 @@ function openDetail(item){
   openSheet(renderFn, item.title);
   const top = S.sheetStack[S.sheetStack.length - 1];
   top.item = item;
-  top.mount = () => {
-    // cast + trailer live (o da cache)
-    loadExtras(item).then(ex => {
-      if (seq !== detailSeq && S.sheetStack[S.sheetStack.length - 1] !== top) return;
-      extras = ex; top.extras = ex;
-      const castBox = $("#cast-box"), trailerBox = $("#trailer-box");
-      if (!castBox || S.sheetStack[S.sheetStack.length - 1] !== top) return;
-      castBox.innerHTML = castHTML(item, ex, showAllCast)
-        || (ex.unavailable ? "" : '<h2 class="section-title">Cast</h2><p class="center-note" style="text-align:left">Cast non disponibile per questo titolo.</p>');
-      if (trailerBox) trailerBox.innerHTML = trailerHTML(ex);
-    }).catch(() => {
-      const castBox = $("#cast-box");
-      if (castBox && S.sheetStack[S.sheetStack.length - 1] === top) castBox.innerHTML = "";
-    });
-  };
+  top.mount = () => {};
   top.mount();
   top.toggleCast = () => {
     showAllCast = !showAllCast;
     const castBox = $("#cast-box");
-    if (castBox && extras) castBox.innerHTML = castHTML(item, extras, showAllCast);
+    if (castBox) castBox.innerHTML = castHTML(item, { cast: item.cast || [] }, showAllCast);
   };
 }
 
 /* ---------------- Vista attore ---------------- */
-function actorSheet(name){
-  const target = norm(name);
-  const seen = [], toRecover = [];
-  let scanned = 0;
-  Object.keys(S.castCache).forEach(key => {
-    const entry = S.castCache[key];
-    if (!entry || !Array.isArray(entry.cast) || !entry.cast.length) return;
-    scanned++;
-    if (!entry.cast.some(p => norm(p.name) === target)) return;
-    const item = S.byKey.get(key);
-    if (!item) return;
-    if (S.watchedKeys.has(key)) seen.push(item); else toRecover.push(item);
+function actorInverse(name){
+  const target = norm(name); const seen = [], toRecover = [];
+  [...S.data.watched, ...S.data.catalog, ...S.data.series].forEach(item => {
+    if (!(item.cast || []).some(p => norm(p.name) === target)) return;
+    if (S.watchedKeys.has(item.key) || S.seriesKeys.has(item.key)) seen.push(item); else toRecover.push(item);
   });
-  const byRating = (a, b) => (b.rating || 0) - (a.rating || 0);
-  seen.sort(byRating); toRecover.sort(byRating);
-  let html = '<h1 class="page" style="margin-top:8px">' + esc(name) + '</h1>'
-    + '<p class="sub">Film con ' + esc(name) + ' presenti nei tuoi dati, in base alle schede con cast già caricato (' + scanned + ' titoli). Apri altre schede per arricchire questa lista.</p>';
-  if (seen.length) html += '<h2 class="section-title">Già visti (' + seen.length + ')</h2><div class="rows" style="margin-top:0">'
-    + seen.map(it => rowHTML(it)).join("") + '</div>';
-  if (toRecover.length) html += '<h2 class="section-title">Da recuperare (' + toRecover.length + ')</h2><div class="rows" style="margin-top:0">'
-    + toRecover.map(it => rowHTML(it, { right: inWatchlist(it)
-        ? '<span class="pill on">In Da vedere</span>'
-        : '<button class="mini-btn" data-act="actor-save" data-key="' + esc(it.key) + '">Salva</button>' })).join("") + '</div>';
-  if (!seen.length && !toRecover.length){
-    html += '<div class="empty" style="margin-top:20px"><b>Nessun altro titolo trovato</b>Per ora ' + esc(name) + ' risulta solo in questa scheda: il confronto usa i cast già caricati sul telefono.</div>';
-  }
+  return { seen, toRecover };
+}
+function filmographyItem(t){
+  // t = [title, year, rating, posterPath, imdbId, jwPath, kind]
+  const title = t[0], year = t[1];
+  const known = [...S.byKey.values()].find(it => norm(it.title) === norm(title) && (!year || Math.abs((+it.year || 0) - year) <= 1));
+  if (known) return known;
+  return { title, year: year || null, rating: num(t[2]), kind: t[6] || "movie", genres: [], platforms: [], offers: [],
+           poster: t[3] ? ("https://images.justwatch.com" + t[3]) : null, jw: t[5] || null,
+           key: norm(title) + "|" + (year || ""), custom: true };
+}
+function actorSheet(name, personId, portrait){
+  let html = '<div class="actor-head"><span class="face">' + esc(initials(name))
+    + (portrait ? '<img alt="" src="' + esc(portrait) + '">' : "") + '</span>'
+    + '<h1 class="page" style="margin-top:12px">' + esc(name) + '</h1></div>'
+    + '<div id="actor-films"><div class="loading">Carico la filmografia…</div></div>';
+  const renderLists = (seen, toRecover, note) => {
+    const byRating = (a, b) => (b.rating || 0) - (a.rating || 0);
+    seen.sort(byRating); toRecover.sort(byRating);
+    let h = '<p class="sub" style="text-align:center">' + esc(note) + '</p>';
+    if (seen.length) h += '<h2 class="section-title">Già visti (' + seen.length + ')</h2><div class="rows" style="margin-top:0">' + seen.map(it => rowHTML(it)).join("") + '</div>';
+    if (toRecover.length) h += '<h2 class="section-title">Da recuperare (' + toRecover.length + ')</h2><div class="rows" style="margin-top:0">'
+      + toRecover.map(it => rowHTML(it, { right: inWatchlist(it) ? '<span class="pill on">In Da vedere</span>'
+          : '<button class="mini-btn" data-act="actor-save" data-key="' + esc(it.key || "") + '" data-title="' + esc(it.title) + '" data-year="' + esc(it.year || "") + '">Salva</button>' })).join("") + '</div>';
+    if (!seen.length && !toRecover.length) h += '<div class="empty" style="margin-top:20px"><b>Nessun titolo trovato</b></div>';
+    const box = $("#actor-films"); if (box) { box.innerHTML = h; observePosters(box); }
+  };
+  const fallback = () => { const inv = actorInverse(name); renderLists(inv.seen, inv.toRecover, "Titoli con " + name + " presenti nei tuoi dati."); };
+  if (personId){
+    const shard = "filmography-" + (Math.abs(+personId) % 20) + ".json";
+    ghFile(shard).then(data => {
+      const entry = data && data[String(personId)];
+      if (!entry || !entry.titles || !entry.titles.length){ fallback(); return; }
+      const seen = [], toRecover = [], used = new Set();
+      entry.titles.forEach(t => {
+        const item = filmographyItem(t);
+        if (used.has(item.key)) return; used.add(item.key);
+        if (S.watchedKeys.has(item.key) || S.seriesKeys.has(item.key)) seen.push(item); else toRecover.push(item);
+      });
+      renderLists(seen, toRecover, "Filmografia completa: " + entry.titles.length + " titoli · " + seen.length + " già visti, " + toRecover.length + " da recuperare.");
+    }).catch(fallback);
+  } else fallback();
   return html;
 }
 
@@ -1601,12 +1634,13 @@ document.addEventListener("click", ev => {
     }
     case "actor-open": {
       const name = el.getAttribute("data-name");
-      openSheet(() => actorSheet(name), name);
+      const personId = el.getAttribute("data-person"), portrait = el.getAttribute("data-portrait");
+      openSheet(() => actorSheet(name, personId, portrait), name);
       break;
     }
     case "actor-save": {
       ev.stopPropagation();
-      const item = S.byKey.get(key);
+      const item = S.byKey.get(key) || findItem(key, title, year);
       if (item && !inWatchlist(item)){ toggleWatchlist(item); refreshSheet(); }
       break;
     }
@@ -1749,7 +1783,7 @@ async function tryLoad(fromLogin){
     const j = await gh("GET");
     S.sha = j.sha;
     let parsed;
-    try { parsed = JSON.parse(b64ToUtf8(j.content || "")); }
+    try { parsed = JSON.parse(j.raw ? (j.content || "") : b64ToUtf8(j.content || "")); }
     catch(e){ showDataProblem("invalid", "JSON non valido"); return false; }
     const problem = validateData(parsed);
     if (problem){ showDataProblem("invalid", problem); return false; }
@@ -1798,7 +1832,7 @@ function boot(){
   if (token){
     S.token = token;
     // Migrazione dalla v1: token già presente ma owner/repo mai salvati.
-    S.owner = lsGet("ct_owner", "") || "cirullif192-cyber";
+    S.owner = lsGet("ct_owner", "");
     S.repo = lsGet("ct_repo", "") || "cinetrack-data";
     lsSet("ct_owner", S.owner); lsSet("ct_repo", S.repo);
     tryLoad(false);
