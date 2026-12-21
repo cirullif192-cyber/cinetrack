@@ -53,7 +53,7 @@ img{display:block}
 #app{display:flex;flex-direction:column;height:100dvh}
 header{
   flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
-  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  padding:calc(8px + env(safe-area-inset-top)) 16px 8px;
   background:rgba(11,14,20,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line);z-index:20;
 }
@@ -64,10 +64,12 @@ header .brand b{color:var(--accent)}
   display:flex;align-items:center;justify-content:center;flex:0 0 auto;
 }
 .icon-btn svg{width:21px;height:21px;stroke:var(--text);fill:none;stroke-width:2;stroke-linecap:round}
+.profile-btn{background:#05070a;border:1.5px solid var(--accent)}
+.profile-btn svg{width:23px;height:23px;stroke:var(--accent);stroke-width:1.9;stroke-linejoin:round}
 main{
   flex:1 1 auto;overflow-y:auto;overflow-x:hidden;
   -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-  padding:18px 16px calc(var(--tab-h) + env(safe-area-inset-bottom) + 26px);
+  padding:12px 16px calc(var(--tab-h) + env(safe-area-inset-bottom) + 26px);
 }
 .view{max-width:640px;margin:0 auto;width:100%}
 h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
@@ -137,6 +139,8 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
   background:var(--card);border:1px solid var(--line);outline:none;appearance:none;-webkit-appearance:none;
 }
 .search-input:focus{border-color:var(--accent)}
+.search-input.top{margin-top:0}
+.tmdb-search-btn{margin-top:12px;min-height:46px}
 
 /* ---------- Posters & grids ---------- */
 .poster{
@@ -447,8 +451,8 @@ details.help li{margin:5px 0}
 <div id="app" class="hidden">
   <header>
     <div class="brand">CINE<b>TRACK</b></div>
-    <button class="icon-btn" data-act="search-open" aria-label="Cerca">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.8-3.8"></path></svg>
+    <button class="icon-btn profile-btn" data-act="profile-placeholder" aria-label="Profilo">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"></circle><path d="M5 20c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"></path></svg>
     </button>
   </header>
   <main id="main"><div class="view" id="view"></div></main>
@@ -492,7 +496,7 @@ const S = {
   posterRegistry: new Map(),               // pkey -> item (per caricamento pigro)
   heroKey: null,
   tonight: { mood: "", genre: "", maxDur: "", minRating: "", platform: "" },
-  seen: { q: "", genre: "", decade: "", dur: "", onlyMine: false, sort: "rating" },
+  seen: { q: "", genre: "", decade: "", dur: "", sort: "rating" },
   sheetStack: [],                          // [{render, scroll}]
   statLists: new Map(),
   splashShown: false,
@@ -1137,7 +1141,6 @@ function viewVisti(){
     if (f.dur === "short" && (!num(it.durationMin) || it.durationMin > 100)) return false;
     if (f.dur === "mid" && (!num(it.durationMin) || it.durationMin <= 100 || it.durationMin > 140)) return false;
     if (f.dur === "long" && (!num(it.durationMin) || it.durationMin <= 140)) return false;
-    if (f.onlyMine && !S.data.ratings[it.key]) return false;
     return true;
   });
   if (!["rating", "yearAsc", "yearDesc", "title"].includes(f.sort)) f.sort = "rating";
@@ -1148,9 +1151,7 @@ function viewVisti(){
     title: (a, b) => a.title.localeCompare(b.title, "it")
   };
   list = [...list].sort(sorters[f.sort] || sorters.rating);
-  let html = '<h1 class="page">Film visti</h1>'
-    + '<p class="sub">' + list.length + ' di ' + watched.length + ' film · ' + fmtHours(watched.reduce((a, x) => a + (x.durationMin || 0), 0)) + ' ore di cinema</p>'
-    + '<input class="search-input" id="seen-q" type="search" placeholder="Cerca titolo o regista…" value="' + esc(f.q) + '" autocomplete="off">'
+  let html = '<input class="search-input top" id="seen-q" type="search" placeholder="Cerca titolo, regista, film o serie…" value="' + esc(f.q) + '" autocomplete="off">'
     + '<div class="filters">'
     + selectHTML("s-genre", "Genere", genres, f.genre, "Tutti i generi")
     + selectHTML("s-decade", "Decennio", decades, f.decade, "Tutti gli anni")
@@ -1159,7 +1160,7 @@ function viewVisti(){
     + [["rating","Voto IMDb"],["yearAsc","Anno (crescente)"],["yearDesc","Anno (decrescente)"],["title","Alfabetico"]].map(o => '<option value="' + o[0] + '"' + (f.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>').join("")
     + '</select></div></div>'
     + '</div>'
-    + '<div class="chips"><button class="chip' + (f.onlyMine ? " on" : "") + '" data-act="seen-only-mine">Solo quelli votati da me</button></div>';
+    + (f.q.trim().length >= 2 ? '<button class="btn ghost tmdb-search-btn" data-act="search-open-query">Cerca “' + esc(f.q.trim()) + '” in tutto TMDB · film e serie</button>' : '');
   if (!watched.length) html += '<div class="empty" style="margin-top:18px"><b>Ancora nessun film visto</b>I film che segnerai come visti compariranno qui.</div>';
   else if (!list.length) html += '<div class="empty" style="margin-top:18px"><b>Nessun film trovato</b>Prova a cambiare ricerca o filtri.</div>';
   else html += '<div class="grid3">' + list.map(it => tileHTML(it)).join("") + '</div>';
@@ -1340,7 +1341,7 @@ function viewStatistiche(){
   }
 
   html += '<div class="settings-box"><h2 class="section-title" style="margin-top:0">Impostazioni</h2>'
-    + '<p class="sub">Chiave TMDB per cercare <b style="color:var(--text)">qualsiasi film o serie</b> dalla lente in alto. '
+    + '<p class="sub">Chiave TMDB per cercare <b style="color:var(--text)">qualsiasi film o serie</b> dal campo Cerca nella sezione Visti. '
     + (S.tmdbKey ? 'Chiave salvata su questo telefono ✓' : 'Non ancora inserita: senza chiave la ricerca copre solo i tuoi titoli.')
     + ' La chiave resta solo su questo telefono, mai nel codice né nei dati. La crei gratis su themoviedb.org, in Impostazioni → API.</p>'
     + '<div class="field"><label for="tmdb-key-input">Chiave API TMDB (v3 auth)</label>'
@@ -1851,7 +1852,7 @@ async function openTmdbDetail(id, type){
 }
 
 /* ---------------- Ricerca globale ---------------- */
-function openSearch(){
+function openSearch(initialQuery){
   const box = $("#search");
   box.innerHTML = '<div class="search-inner"><div class="search-top">'
     + '<input class="search-input" id="global-q" type="search" placeholder="Cerca qualsiasi film o serie…" autocomplete="off">'
@@ -1870,7 +1871,8 @@ function openSearch(){
         + '<p class="center-note" style="margin-top:18px">Intanto puoi cercare tra visti, proposte e serie.</p>');
   };
   hint();
-  setTimeout(() => input.focus(), 60);
+  if (initialQuery){ input.value = initialQuery; }
+  setTimeout(() => { input.focus(); if (initialQuery) input.dispatchEvent(new Event("input", { bubbles: true })); }, 60);
   let timer = null, seq = 0;
   input.addEventListener("input", () => {
     const raw = input.value.trim();
@@ -1945,7 +1947,8 @@ document.addEventListener("click", ev => {
   const key = el.getAttribute("data-key"), title = el.getAttribute("data-title"), year = el.getAttribute("data-year");
   switch (act){
     case "tab": switchTab(el.getAttribute("data-tab")); break;
-    case "search-open": openSearch(); break;
+    case "profile-placeholder": toast("Profilo in arrivo"); break;
+    case "search-open-query": openSearch(S.seen.q.trim()); break;
     case "search-close": closeSearch(); break;
     case "open": {
       const item = findItem(key, title, year);
@@ -1970,7 +1973,6 @@ document.addEventListener("click", ev => {
       if (item){ toggleWatchlist(item); refreshHeroOnly(); }
       break;
     }
-    case "seen-only-mine": S.seen.onlyMine = !S.seen.onlyMine; render(); break;
     case "wl-seen": { const item = findItem(key, title, year); if (item){ markSeen(item); render(); } break; }
     case "wl-remove": { const item = findItem(key, title, year); if (item){ toggleWatchlist(item); render(); } break; }
     case "saga-open": {
