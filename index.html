@@ -141,6 +141,9 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .search-input:focus{border-color:var(--accent)}
 .search-input.top{margin-top:0}
 .tmdb-search-btn{margin-top:12px;min-height:46px}
+.home-search{display:flex;gap:10px;align-items:stretch;margin:0 0 18px}
+.home-search .search-input{flex:1 1 auto;min-width:0;margin-top:0}
+.home-search .btn{flex:0 0 92px;width:92px;min-height:50px;padding:13px 12px}
 
 /* ---------- Posters & grids ---------- */
 .poster{
@@ -1082,7 +1085,10 @@ function viewStasera(){
   let hero = filtered.find(x => x.key === S.heroKey) || null;
   if (!hero){ hero = pickHero(filtered); S.heroKey = hero ? hero.key : null; }
   const byRating = [...catalog].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  let html = '<h1 class="page">Cosa guardi stasera?</h1>';
+  let html = '<div class="home-search" role="search">'
+    + '<input class="search-input top" id="home-q" type="search" placeholder="Cerca qualsiasi film o serie…" aria-label="Cerca qualsiasi film o serie" autocomplete="off" enterkeyhint="search">'
+    + '<button class="btn" data-act="search-open-home">Cerca</button></div>'
+    + '<h1 class="page">Cosa guardi stasera?</h1>';
   if (!catalog.length){
     return html + '<div class="empty" style="margin-top:20px"><b>Nessuna proposta per ora</b>Quando il tuo file dati avrà una lista “catalog”, qui troverai i film consigliati per la serata.</div>' + seriesRecsHTML();
   }
@@ -1341,7 +1347,7 @@ function viewStatistiche(){
   }
 
   html += '<div class="settings-box"><h2 class="section-title" style="margin-top:0">Impostazioni</h2>'
-    + '<p class="sub">Chiave TMDB per cercare <b style="color:var(--text)">qualsiasi film o serie</b> dal campo Cerca nella sezione Visti. '
+    + '<p class="sub">Chiave TMDB per cercare <b style="color:var(--text)">qualsiasi film o serie</b> dal campo Cerca in Stasera o nella sezione Visti. '
     + (S.tmdbKey ? 'Chiave salvata su questo telefono ✓' : 'Non ancora inserita: senza chiave la ricerca copre solo i tuoi titoli.')
     + ' La chiave resta solo su questo telefono, mai nel codice né nei dati. La crei gratis su themoviedb.org, in Impostazioni → API.</p>'
     + '<div class="field"><label for="tmdb-key-input">Chiave API TMDB (v3 auth)</label>'
@@ -1949,6 +1955,7 @@ document.addEventListener("click", ev => {
     case "tab": switchTab(el.getAttribute("data-tab")); break;
     case "profile-placeholder": toast("Profilo in arrivo"); break;
     case "search-open-query": openSearch(S.seen.q.trim()); break;
+    case "search-open-home": openSearch((($("#home-q") || {}).value || "").trim()); break;
     case "search-close": closeSearch(); break;
     case "open": {
       const item = findItem(key, title, year);
@@ -2108,6 +2115,12 @@ document.addEventListener("change", ev => {
   if (id.indexOf("f-") === 0) S.heroKey = null;
   S.scrollPos[S.tab] = $("#main").scrollTop;
   render();
+});
+document.addEventListener("keydown", ev => {
+  if (ev.target && ev.target.id === "home-q" && ev.key === "Enter"){
+    ev.preventDefault();
+    openSearch(ev.target.value.trim());
+  }
 });
 document.addEventListener("input", ev => {
   if (ev.target && ev.target.id === "seen-q"){
