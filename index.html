@@ -173,6 +173,8 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .hrow .tile .t-title{min-height:0}
 .series-recs{margin-top:34px;padding-top:4px;border-top:1px solid var(--line)}
 .series-recs>.section-title{margin-top:18px}
+.series-recs>.series-recs-title{font-size:28px;line-height:1.12;font-weight:850;letter-spacing:-.01em;color:var(--accent);margin:22px 0 4px}
+.series-recs>.series-recs-title + .section-title{margin-top:20px}
 .series-recs .hrow .tile{flex-basis:112px}
 .tile .t-why{font-size:11px;color:#7ee2a8;line-height:1.3;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
@@ -1055,7 +1057,7 @@ function seriesRecsHTML(){
     return items.length >= 4 ? hrowHTML(name, items) : "";
   }).join("");
   if (!rows) return "";
-  return '<section class="series-recs" aria-label="Serie per te"><h2 class="section-title">Serie per te</h2>' + rows + '</section>';
+  return '<section class="series-recs" aria-label="Serie scelte per te"><h2 class="section-title series-recs-title">Serie scelte per te</h2>' + rows + '</section>';
 }
 function viewStasera(){
   const catalog = S.data.catalog;
