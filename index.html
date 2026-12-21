@@ -199,13 +199,17 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .ep-legend{display:flex;flex-wrap:wrap;gap:5px 13px;color:#e8e8e8;font-size:12.5px;font-weight:600;margin:0 2px 12px}
 .ep-legend span{display:inline-flex;align-items:center;gap:6px}
 .ep-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:0 0 auto}
-.ep-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
-.ep-matrix{display:grid;gap:5px;width:max-content;min-width:100%}
-.ep-colhead{color:#fff;font-size:13px;font-weight:650;text-align:center;padding:1px 0 3px}
-.ep-rowhead{color:#cfcfcf;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:flex-end;padding-right:3px}
-.ep-cell{height:33px;min-width:52px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:800;letter-spacing:.2px;padding:0 2px}
+.ep-scroll{overflow:hidden;width:100%}
+.ep-matrix{display:grid;gap:var(--ep-gap,5px);width:100%;box-sizing:border-box}
+.ep-colhead{color:#fff;font-size:var(--ep-head,13px);font-weight:650;text-align:center;padding:1px 0 3px;min-width:0;overflow:hidden}
+.ep-rowhead{color:#cfcfcf;font-size:var(--ep-head,12.5px);font-weight:600;display:flex;align-items:center;justify-content:flex-end;padding-right:2px;min-width:0}
+.ep-cell{height:var(--ep-h,33px);min-width:0;width:100%;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:var(--ep-fs,15px);font-weight:800;letter-spacing:0;padding:0 1px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
 .ep-cell:active{transform:scale(.95)}
-.ep-empty-cell{height:33px;min-width:52px}
+.ep-empty-cell{height:var(--ep-h,33px);min-width:0}
+.ep-single{display:grid;gap:6px;width:100%;box-sizing:border-box}
+.ep-single .ep-cell{height:38px;flex-direction:column;gap:0;line-height:1.05;border-radius:8px}
+.ep-single .ep-en{font-size:10px;font-weight:700;opacity:.85}
+.ep-single .ep-ev{font-size:16px;font-weight:850}
 .v9{background:#0d7a3e}.v8{background:#2fbf5f}.v7{background:#e8c832;color:#111}
 .v6{background:#f08c1e}.v0{background:#e5484d}
 .vnone{background:#3a3a3c;color:#9a9a9e}
@@ -1485,8 +1489,32 @@ function epCellHTML(sn, e){
     + '" aria-label="Stagione ' + esc(sn.n) + ' episodio ' + esc(e.n) + '">' + (has ? e.vote.toFixed(1) : "—") + '</button>';
 }
 function epMatrixHTML(seasons){
+  const n = seasons.length;
   const maxEps = Math.max(...seasons.map(sn => (sn.episodes || []).length), 0);
-  let html = '<div class="ep-scroll"><div class="ep-matrix" style="grid-template-columns:34px repeat(' + seasons.length + ',minmax(52px,1fr))">';
+  // Una sola stagione: blocchi affiancati che riempiono la larghezza,
+  // tutti gli episodi in poche righe, niente lungo scroll verticale.
+  if (n === 1){
+    const sn = seasons[0], eps = sn.episodes || [];
+    const cols = eps.length <= 6 ? 3 : eps.length <= 12 ? 4 : eps.length <= 20 ? 5 : 6;
+    let html = '<div class="ep-colhead" style="text-align:left;font-size:13px;padding:0 0 6px">S' + esc(sn.n) + '</div>'
+      + '<div class="ep-single" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">';
+    eps.forEach(e => {
+      const has = num(e.vote) != null && e.vote > 0;
+      html += '<button class="ep-cell ' + epVoteClass(e.vote) + '" data-act="episode-open" data-season="' + esc(sn.n)
+        + '" data-ep="' + esc(e.n) + '" aria-label="Stagione ' + esc(sn.n) + ' episodio ' + esc(e.n) + '">'
+        + '<span class="ep-en">E' + esc(e.n) + '</span><span class="ep-ev">' + (has ? e.vote.toFixed(1) : "—") + '</span></button>';
+    });
+    return html + '</div>';
+  }
+  // Più stagioni: la griglia sta SEMPRE tutta nella larghezza schermo,
+  // celle e font scalano col numero di stagioni, niente scroll orizzontale.
+  const gap = n > 8 ? 3 : n > 5 ? 4 : 5;
+  const fs = n > 10 ? 10 : n > 8 ? 11 : n > 6 ? 12 : n > 4 ? 13.5 : 15;
+  const head = n > 8 ? 10.5 : 12.5;
+  const rowW = n > 8 ? 27 : 34;
+  const h = maxEps > 24 ? 25 : maxEps > 18 ? 27 : maxEps > 14 ? 30 : 33;
+  let html = '<div class="ep-scroll"><div class="ep-matrix" style="--ep-gap:' + gap + 'px;--ep-fs:' + fs
+    + 'px;--ep-head:' + head + 'px;--ep-h:' + h + 'px;grid-template-columns:' + rowW + 'px repeat(' + n + ',minmax(0,1fr))">';
   html += '<div></div>' + seasons.map(sn => '<div class="ep-colhead">S' + esc(sn.n) + '</div>').join("");
   for (let i = 0; i < maxEps; i++){
     html += '<div class="ep-rowhead">E' + (i + 1) + '</div>';
