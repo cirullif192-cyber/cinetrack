@@ -1060,11 +1060,29 @@ function viewStasera(){
     + '</div>';
   html += '<p class="sub" style="margin-top:14px">' + filtered.length + (filtered.length === 1 ? " film corrisponde" : " film corrispondono") + ' ai filtri</p>';
   html += heroHTML(hero);
-  html += hrowHTML("Capolavori da recuperare", byRating.filter(x => (x.rating || 0) >= 8.5).slice(0, 18));
-  html += hrowHTML("Entro le 2 ore", byRating.filter(x => num(x.durationMin) && x.durationMin <= 120).slice(0, 18));
-  html += hrowHTML("Horror per te", byRating.filter(x => (x.genres || []).includes("Horror")).slice(0, 18));
-  html += hrowHTML("Crime e gangster", byRating.filter(x => (x.genres || []).includes("Crime")).slice(0, 18));
-  html += hrowHTML("Su Netflix", byRating.filter(x => (x.platforms || []).includes("Netflix")).slice(0, 18));
+  const hasGenre = (x, g) => (x.genres || []).includes(g);
+  const row = (title, items) => { if (items.length >= 4) html += hrowHTML(title, items.slice(0, 18)); };
+  row("Capolavori da recuperare", byRating.filter(x => (x.rating || 0) >= 8.5));
+  row("Saghe da completare", (S.data.sagas || []).flatMap(sg => (sg.chapters || [])
+    .filter(ch => !ch.seen && !(ch.key && S.watchedKeys.has(ch.key)))
+    .map(ch => Object.assign({ kind: "movie", genres: [], platforms: [], offers: [] }, ch))));
+  row("Azione e adrenalina", byRating.filter(x => hasGenre(x, "Azione")));
+  row("Thriller da tensione", byRating.filter(x => hasGenre(x, "Thriller")));
+  row("Horror per te", byRating.filter(x => hasGenre(x, "Horror")));
+  row("Crime e gangster", byRating.filter(x => hasGenre(x, "Crime")));
+  row("Commedie leggere", byRating.filter(x => hasGenre(x, "Commedia")));
+  row("Drammi che restano", byRating.filter(x => hasGenre(x, "Dramma") && (x.rating || 0) >= 8));
+  row("Sci-fi e distopie", byRating.filter(x => hasGenre(x, "Sci-fi")));
+  const lovedDirectors = groupBy(S.data.watched.filter(x => x.director), x => x.director).slice(0, 8).map(([name]) => name);
+  row("Registi che ami", byRating.filter(x => x.director && lovedDirectors.includes(x.director)));
+  row("Voti altissimi, da 8 in su", byRating.filter(x => (x.rating || 0) >= 8));
+  row("Anni 90 imperdibili", byRating.filter(x => x.year >= 1990 && x.year <= 1999));
+  row("Guerra e storia", byRating.filter(x => hasGenre(x, "Guerra") || hasGenre(x, "Storico")));
+  row("Cinema europeo", byRating.filter(x => hasGenre(x, "Europeo")));
+  row("Storie d'amore", byRating.filter(x => hasGenre(x, "Romance")));
+  row("Serata breve, sotto i 100 minuti", byRating.filter(x => num(x.durationMin) && x.durationMin < 100));
+  row("Entro le 2 ore", byRating.filter(x => num(x.durationMin) && x.durationMin <= 120));
+  row("Su Netflix", byRating.filter(x => (x.platforms || []).includes("Netflix")));
   return html;
 }
 function refreshHeroOnly(){
