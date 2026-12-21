@@ -194,23 +194,23 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .hero-actions{padding:14px 16px 16px}
 
 
-/* ---------- Stagioni ed episodi (mappa voti stile IMDb) ---------- */
-.ep-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0 4px;color:var(--muted);font-size:12.5px;font-weight:650}
+/* ---------- Stagioni ed episodi: griglia compatta stile foto IMDb ---------- */
+.ep-wrap{background:#000;border-radius:16px;padding:14px 10px 12px;margin-top:4px}
+.ep-legend{display:flex;flex-wrap:wrap;gap:5px 13px;color:#e8e8e8;font-size:12.5px;font-weight:600;margin:0 2px 12px}
 .ep-legend span{display:inline-flex;align-items:center;gap:6px}
-.ep-dot{width:14px;height:14px;border-radius:4px;display:inline-block}
-.season-block{margin-top:18px}
-.season-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:9px}
-.season-head b{font-size:16px;font-weight:780}
-.season-head span{color:var(--muted);font-size:13px;font-weight:650;text-align:right}
-.ep-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.ep-cell{min-height:52px;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#0b0f16;width:100%}
-.ep-cell small{font-size:11px;font-weight:750;opacity:.75;line-height:1}
-.ep-cell b{font-size:16px;font-weight:850;line-height:1.1}
-.ep-cell:active{transform:scale(.96)}
-.v9{background:#1e9e57;color:#fff}.v8{background:#43c465}.v7{background:#a8d94e}
-.v6{background:#f5c518}.v5{background:#f08c2e}.v0{background:#d64541;color:#fff}
-.vnone{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
-.ep-note{color:var(--muted);font-size:13px;line-height:1.45;margin-top:10px}
+.ep-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.ep-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.ep-matrix{display:grid;gap:5px;width:max-content;min-width:100%}
+.ep-colhead{color:#fff;font-size:13px;font-weight:650;text-align:center;padding:1px 0 3px}
+.ep-rowhead{color:#cfcfcf;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:flex-end;padding-right:3px}
+.ep-cell{height:33px;min-width:52px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:800;letter-spacing:.2px;padding:0 2px}
+.ep-cell:active{transform:scale(.95)}
+.ep-empty-cell{height:33px;min-width:52px}
+.v9{background:#0d7a3e}.v8{background:#2fbf5f}.v7{background:#e8c832;color:#111}
+.v6{background:#f08c1e}.v0{background:#e5484d}
+.vnone{background:#3a3a3c;color:#9a9a9e}
+.ep-note{color:var(--muted);font-size:12.5px;line-height:1.45;margin-top:10px}
+.ep-specials-btn{margin-top:12px}
 .ep-detail{padding:4px 0 10px}
 .ep-detail h2{font-size:22px;font-weight:820;line-height:1.25;margin-top:8px}
 .ep-detail .ep-meta{color:var(--muted);font-size:14px;line-height:1.55;margin-top:8px}
@@ -1477,37 +1477,55 @@ function epVoteClass(v){
   if (v >= 8) return "v8";
   if (v >= 7) return "v7";
   if (v >= 6) return "v6";
-  if (v >= 5) return "v5";
   return "v0";
+}
+function epCellHTML(sn, e){
+  const has = num(e.vote) != null && e.vote > 0;
+  return '<button class="ep-cell ' + epVoteClass(e.vote) + '" data-act="episode-open" data-season="' + esc(sn.n) + '" data-ep="' + esc(e.n)
+    + '" aria-label="Stagione ' + esc(sn.n) + ' episodio ' + esc(e.n) + '">' + (has ? e.vote.toFixed(1) : "—") + '</button>';
+}
+function epMatrixHTML(seasons){
+  const maxEps = Math.max(...seasons.map(sn => (sn.episodes || []).length), 0);
+  let html = '<div class="ep-scroll"><div class="ep-matrix" style="grid-template-columns:34px repeat(' + seasons.length + ',minmax(52px,1fr))">';
+  html += '<div></div>' + seasons.map(sn => '<div class="ep-colhead">S' + esc(sn.n) + '</div>').join("");
+  for (let i = 0; i < maxEps; i++){
+    html += '<div class="ep-rowhead">E' + (i + 1) + '</div>';
+    seasons.forEach(sn => {
+      const e = (sn.episodes || [])[i];
+      html += e ? epCellHTML(sn, e) : '<div class="ep-empty-cell"></div>';
+    });
+  }
+  return html + '</div></div>';
 }
 function episodesHTML(item){
   if (item.kind !== "show") return "";
-  const seasons = item.seasonsData || [];
+  const seasons = (item.seasonsData || []).filter(sn => (sn.episodes || []).length);
   let html = '<h2 class="section-title">Stagioni ed episodi</h2>';
   if (!seasons.length){
     return html + '<div class="empty" id="episodes-empty"><b>Episodi non ancora disponibili</b>'
       + (S.tmdbKey ? "Sto cercando stagioni ed episodi su TMDB…" : "Aggiungi la tua chiave TMDB nelle Impostazioni (tab Statistiche) per caricare stagioni, episodi e voti.")
       + '</div>';
   }
+  const regular = seasons.filter(sn => sn.n > 0);
+  const specials = seasons.filter(sn => sn.n === 0);
   const totalEps = seasons.reduce((a, x) => a + (x.episodes || []).length, 0);
-  html += '<p class="ep-note" style="margin-top:0">' + seasons.length + (seasons.length === 1 ? " stagione" : " stagioni")
-    + ' · ' + totalEps + ' episodi · voto di ogni episodio TMDB, colori come la mappa IMDb. Tocca un episodio per i dettagli.</p>'
+  html += '<div class="ep-wrap">'
     + '<div class="ep-legend">'
-    + '<span><i class="ep-dot v9"></i>9+</span><span><i class="ep-dot v8"></i>8–8,9</span>'
-    + '<span><i class="ep-dot v7"></i>7–7,9</span><span><i class="ep-dot v6"></i>6–6,9</span>'
-    + '<span><i class="ep-dot v5"></i>5–5,9</span><span><i class="ep-dot v0"></i>&lt;5</span>'
-    + '<span><i class="ep-dot vnone"></i>senza voto</span></div>';
-  seasons.forEach(sn => {
-    const eps = sn.episodes || [];
-    const voted = eps.filter(e => num(e.vote) != null && e.vote > 0);
-    const avg = voted.length ? voted.reduce((a, e) => a + e.vote, 0) / voted.length : null;
-    html += '<div class="season-block"><div class="season-head"><b>' + esc(sn.name || ("Stagione " + sn.n)) + '</b>'
-      + '<span>' + eps.length + ' episodi' + (avg != null ? ' · media ★ ' + fmtRating(Math.round(avg * 10) / 10) + ' TMDB' : "") + '</span></div>'
-      + '<div class="ep-grid">'
-      + eps.map(e => '<button class="ep-cell ' + epVoteClass(e.vote) + '" data-act="episode-open" data-season="' + esc(sn.n) + '" data-ep="' + esc(e.n) + '" aria-label="Stagione ' + esc(sn.n) + ' episodio ' + esc(e.n) + '">'
-          + '<small>E' + esc(e.n) + '</small><b>' + (num(e.vote) != null && e.vote > 0 ? fmtRating(e.vote) : "—") + '</b></button>').join("")
-      + '</div></div>';
-  });
+    + '<span><i class="ep-dot v9"></i>Eccezionale</span>'
+    + '<span><i class="ep-dot v8"></i>Ottimo</span>'
+    + '<span><i class="ep-dot v7"></i>Buono</span>'
+    + '<span><i class="ep-dot v6"></i>Discreto</span>'
+    + '<span><i class="ep-dot v0"></i>Scarso</span></div>'
+    + (regular.length ? epMatrixHTML(regular) : "")
+    + '</div>';
+  if (specials.length){
+    const spEps = specials.reduce((a, x) => a + (x.episodes || []).length, 0);
+    html += '<button class="btn ghost ep-specials-btn" data-act="specials-toggle">Speciali (' + spEps + ' episodi) ▾</button>'
+      + '<div id="specials-box" hidden><div class="ep-wrap" style="margin-top:10px">' + epMatrixHTML(specials) + '</div></div>';
+  }
+  html += '<p class="ep-note">' + regular.length + (regular.length === 1 ? " stagione" : " stagioni")
+    + ' · ' + totalEps + ' episodi in totale' + (specials.length ? " (speciali inclusi)" : "")
+    + ' · voto di ogni episodio TMDB. Tocca una casella per i dettagli dell\'episodio.</p>';
   return html;
 }
 function episodeSheet(item, sn, ep){
@@ -1952,6 +1970,11 @@ document.addEventListener("click", ev => {
       const note = ($("#note-input") || {}).value || "";
       if (note.trim()) S.data.notes[item.key] = note.trim(); else delete S.data.notes[item.key];
       saveData(false);
+      break;
+    }
+    case "specials-toggle": {
+      const box = $("#specials-box");
+      if (box){ box.hidden = !box.hidden; el.textContent = el.textContent.replace(box.hidden ? "▴" : "▾", box.hidden ? "▾" : "▴"); }
       break;
     }
     case "episode-open": {
