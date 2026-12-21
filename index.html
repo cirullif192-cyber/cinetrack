@@ -295,11 +295,6 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 .stat-divider{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin:5px 2px}
 .stat-divider::before,.stat-divider::after{content:"";flex:1;height:1px;background:var(--line)}
 .stat-divider i{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 auto}
-.goal-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:17px 16px;margin-top:11px;width:100%;text-align:left;display:block}
-.goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.goal-head .g-title{font-size:16px;font-weight:760}
-.goal-head .g-num{color:var(--muted);font-weight:750;font-size:14px;flex:0 0 auto}
-.goal-head .g-num b{color:var(--accent)}
 .rank-row{
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;
   background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-height:56px;
@@ -1285,8 +1280,6 @@ function viewStatistiche(){
   const seasons = series.reduce((a, x) => a + (x.seasons || 0), 0);
   const episodes = series.reduce((a, x) => a + (x.episodes || 0), 0);
   const seriesMin = series.reduce((a, x) => a + (x.episodes || 0) * (x.episodeRuntimeMin || 0), 0);
-  const goal = (S.data.meta && +S.data.meta.yearlyGoal) || 50;
-  const goalPct = Math.min(100, Math.round(w.length / goal * 100));
 
   S.statLists = new Map();
   const reg = (id, title, items) => S.statLists.set(id, { title, items });
@@ -1298,7 +1291,6 @@ function viewStatistiche(){
   reg("seasons", "Serie per stagioni", [...series].sort((a, b) => (b.seasons || 0) - (a.seasons || 0)));
   reg("episodes", "Serie per episodi", [...series].sort((a, b) => (b.episodes || 0) - (a.episodes || 0)));
   reg("seriesHours", "Serie per ore di visione", [...series].sort((a, b) => (b.episodes || 0) * (b.episodeRuntimeMin || 0) - (a.episodes || 0) * (a.episodeRuntimeMin || 0)));
-  reg("goal", "Film visti", [...w].sort((a, b) => (b.year || 0) - (a.year || 0)));
 
   let html = '<h1 class="page">Statistiche</h1>'
     + '<div class="stat-grid">'
@@ -1311,10 +1303,7 @@ function viewStatistiche(){
     + statCard("seasons", String(seasons), "stagioni")
     + statCard("episodes", fmtInt(episodes), "episodi")
     + statCard("seriesHours", fmtHours(seriesMin), "ore di serie")
-    + '</div>'
-    + '<button class="goal-card" data-act="stat-open" data-stat="goal">'
-    + '<div class="goal-head"><span class="g-title">Obiettivo annuale</span><span class="g-num"><b>' + w.length + '</b> / ' + goal + ' film</span></div>'
-    + '<div class="bar' + (goalPct >= 100 ? " full" : "") + '"><i style="width:' + goalPct + '%"></i></div></button>';
+    + '</div>';
 
   if (w.length){
     const buckets = [
