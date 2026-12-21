@@ -483,6 +483,7 @@ const S = {
   sheetStack: [],                          // [{render, scroll}]
   statLists: new Map(),
   splashShown: false,
+  statsExpand: { gen: false, dir: false },
   tmdbKey: lsGet("ct_tmdb_key", "")
 };
 let posterSaveTimer = null, castSaveTimer = null;
@@ -1270,13 +1271,18 @@ function viewStatistiche(){
     decades.forEach(([name, items], i) => reg("dec" + i, "Film degli anni " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
     html += '<h2 class="section-title">Decenni</h2>' + rankRows("dec", decades);
 
-    const genres = groupBy(w, x => x.genres || []).slice(0, 10);
-    genres.forEach(([name, items], i) => reg("gen" + i, "Genere: " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
-    html += '<h2 class="section-title">Generi più visti</h2>' + rankRows("gen", genres);
+    const expandBtn = (kind, total) => total > 10
+      ? '<button class="btn ghost" style="margin-top:12px" data-act="stat-expand" data-kind="' + kind + '">'
+        + (S.statsExpand[kind] ? "Mostra meno" : "Mostra tutti (" + total + ")") + '</button>' : "";
+    const genresAll = groupBy(w, x => x.genres || []);
+    genresAll.forEach(([name, items], i) => reg("gen" + i, "Genere: " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
+    const genres = S.statsExpand.gen ? genresAll : genresAll.slice(0, 10);
+    html += '<h2 class="section-title">Generi più visti</h2>' + rankRows("gen", genres) + expandBtn("gen", genresAll.length);
 
-    const directors = groupBy(w.filter(x => x.director), x => x.director).slice(0, 10);
-    directors.forEach(([name, items], i) => reg("dir" + i, "Regia di " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
-    if (directors.length) html += '<h2 class="section-title">Registi più visti</h2>' + rankRows("dir", directors);
+    const directorsAll = groupBy(w.filter(x => x.director), x => x.director);
+    directorsAll.forEach(([name, items], i) => reg("dir" + i, "Regia di " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
+    const directors = S.statsExpand.dir ? directorsAll : directorsAll.slice(0, 10);
+    if (directors.length) html += '<h2 class="section-title">Registi più visti</h2>' + rankRows("dir", directors) + expandBtn("dir", directorsAll.length);
 
     const platforms = groupBy(w, x => x.platforms || []).slice(0, 10);
     platforms.forEach(([name, items], i) => reg("plat" + i, "Disponibili su " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
@@ -1889,6 +1895,13 @@ document.addEventListener("click", ev => {
         if (!inWatchlist(item)) toggleWatchlist(item);
         refreshSheet();
       }
+      break;
+    }
+    case "stat-expand": {
+      const kind = el.getAttribute("data-kind");
+      S.statsExpand[kind] = !S.statsExpand[kind];
+      S.scrollPos[S.tab] = $("#main").scrollTop;
+      render();
       break;
     }
     case "stat-open": {
