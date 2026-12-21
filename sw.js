@@ -2,7 +2,7 @@
    - index.html e navigazioni: network-first (la nuova versione arriva subito)
    - icone e manifest: cache-first
    - MAI cachare api.github.com, JustWatch, iTunes o dati personali */
-const VERSION = "cinetrack-v14";
+const VERSION = "cinetrack-v15";
 const STATIC_CACHE = VERSION + "-static";
 const STATIC_ASSETS = ["manifest.json", "icon-192.png", "icon-512.png"];
 
