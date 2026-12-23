@@ -2327,12 +2327,12 @@ boot();
 <script>
 (function(){
   "use strict";
-  var KEY="cinetrack-jumpscare-v1";
+  var KEY="cinetrack-jumpscare-v2";
   var state=null;
   try{ state=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){}
   if(state && state.done) return;
   if(!state || !state.at){
-    state={at:Date.now()+(90000+Math.random()*150000),done:false};
+    state={at:Date.now()+(25000+Math.random()*20000),done:false};
     try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
   }
   var audioCtx=null, interacted=false, fired=false;
