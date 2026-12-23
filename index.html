@@ -2294,5 +2294,105 @@ function boot(){
 }
 boot();
 </script>
+<style>
+  #ct-jumpscare{position:fixed;inset:0;z-index:2147483647;background:#000;display:none;align-items:center;justify-content:center;overflow:hidden}
+  #ct-jumpscare.show{display:flex}
+  #ct-jumpscare .face{width:min(118vw,760px);height:min(118dvh,900px);animation:ct-jump .16s ease-out both,ct-shake .09s linear 12}
+  @keyframes ct-jump{from{transform:scale(.72) rotate(-2deg);opacity:.25}to{transform:scale(1.08) rotate(1deg);opacity:1}}
+  @keyframes ct-shake{0%{transform:translate(0,0) scale(1.08)}25%{transform:translate(-9px,5px) scale(1.09) rotate(-1deg)}50%{transform:translate(8px,-6px) scale(1.08)}75%{transform:translate(-6px,-4px) scale(1.1) rotate(1deg)}100%{transform:translate(0,0) scale(1.08)}}
+</style>
+<div id="ct-jumpscare" aria-hidden="true">
+  <svg class="face" viewBox="0 0 600 760" role="img" aria-label="">
+    <defs>
+      <radialGradient id="ctSkin" cx="50%" cy="38%" r="72%">
+        <stop offset="0%" stop-color="#d8d2c4"/><stop offset="48%" stop-color="#8f8a7d"/><stop offset="100%" stop-color="#171717"/>
+      </radialGradient>
+      <radialGradient id="ctEye" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fff"/><stop offset="28%" stop-color="#cfcfcf"/><stop offset="55%" stop-color="#111"/><stop offset="100%" stop-color="#000"/>
+      </radialGradient>
+    </defs>
+    <rect width="600" height="760" fill="#000"/>
+    <ellipse cx="300" cy="382" rx="218" ry="318" fill="url(#ctSkin)"/>
+    <path d="M82 382 C58 150 176 34 300 34 C438 34 548 158 518 390 C500 250 452 126 300 118 C150 126 104 252 82 382Z" fill="#050505"/>
+    <ellipse cx="205" cy="318" rx="58" ry="82" fill="#000"/>
+    <ellipse cx="395" cy="318" rx="58" ry="82" fill="#000"/>
+    <circle cx="205" cy="326" r="17" fill="url(#ctEye)"/>
+    <circle cx="395" cy="326" r="17" fill="url(#ctEye)"/>
+    <path d="M300 356 L272 474 Q300 496 328 474Z" fill="#26231f"/>
+    <ellipse cx="300" cy="590" rx="82" ry="126" fill="#000"/>
+    <path d="M232 522 Q300 548 368 522 L356 574 Q300 552 244 574Z" fill="#e8e2d2"/>
+    <path d="M126 438 Q96 610 150 742 M474 438 Q504 610 450 742" stroke="#090909" stroke-width="34" fill="none" stroke-linecap="round"/>
+  </svg>
+</div>
+<script>
+(function(){
+  "use strict";
+  var KEY="cinetrack-jumpscare-v1";
+  var state=null;
+  try{ state=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){}
+  if(state && state.done) return;
+  if(!state || !state.at){
+    state={at:Date.now()+(90000+Math.random()*150000),done:false};
+    try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
+  }
+  var audioCtx=null, interacted=false, fired=false;
+  function unlockAudio(){
+    interacted=true;
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(AC && !audioCtx) audioCtx=new AC();
+      if(audioCtx && audioCtx.state==="suspended") audioCtx.resume();
+    }catch(e){}
+  }
+  function scream(){
+    try{
+      if(!audioCtx) unlockAudio();
+      if(!audioCtx) return;
+      var t=audioCtx.currentTime+0.01;
+      var master=audioCtx.createGain();
+      master.gain.setValueAtTime(0.0001,t);
+      master.gain.exponentialRampToValueAtTime(0.32,t+0.035);
+      master.gain.exponentialRampToValueAtTime(0.0001,t+1.25);
+      master.connect(audioCtx.destination);
+      [1180,1244,1760,2217].forEach(function(freq,i){
+        var osc=audioCtx.createOscillator();
+        var gain=audioCtx.createGain();
+        osc.type=i<2?"sawtooth":"square";
+        osc.frequency.setValueAtTime(freq,t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(180,freq*0.28),t+1.05);
+        gain.gain.value=i<2?0.16:0.07;
+        osc.connect(gain); gain.connect(master);
+        osc.start(t); osc.stop(t+1.28);
+      });
+      var buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*0.7,audioCtx.sampleRate);
+      var data=buffer.getChannelData(0);
+      for(var i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length);
+      var noise=audioCtx.createBufferSource(); noise.buffer=buffer;
+      var filter=audioCtx.createBiquadFilter(); filter.type="bandpass"; filter.frequency.value=1900; filter.Q.value=0.7;
+      var noiseGain=audioCtx.createGain(); noiseGain.gain.value=0.12;
+      noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(master);
+      noise.start(t); noise.stop(t+0.72);
+    }catch(e){}
+  }
+  function fire(){
+    if(fired || document.hidden || !interacted) return;
+    fired=true;
+    state.done=true;
+    try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
+    var el=document.getElementById("ct-jumpscare");
+    if(!el) return;
+    el.classList.add("show");
+    scream();
+    try{ if(navigator.vibrate) navigator.vibrate([90,40,140]); }catch(e){}
+    var hide=function(){ el.classList.remove("show"); el.removeEventListener("pointerdown",hide); };
+    el.addEventListener("pointerdown",hide);
+    setTimeout(hide,2600);
+  }
+  document.addEventListener("pointerdown",unlockAudio,{passive:true});
+  document.addEventListener("touchstart",unlockAudio,{passive:true});
+  setInterval(function(){ if(Date.now()>=state.at) fire(); },1000);
+})();
+</script>
+
 </body>
 </html>
