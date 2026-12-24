@@ -363,6 +363,17 @@ h1.page{min-height:34px;font-size:30px;font-weight:800;letter-spacing:-.01em;lin
 .offer-type{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.3}
 .offer-type.flat{color:var(--accent);font-weight:700}
 .offer-price{flex:0 0 auto;font-weight:800;font-size:15px}
+
+.poi-list{display:flex;flex-direction:column;gap:10px}
+.poi-card{display:flex;gap:13px;align-items:center;width:100%;text-align:left;text-decoration:none;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px;min-height:76px}
+.poi-card:active{transform:scale(.99)}
+.poi-pin{flex:0 0 auto;width:42px;height:42px;border-radius:50%;background:rgba(245,197,24,.14);border:1px solid rgba(245,197,24,.45);display:flex;align-items:center;justify-content:center;font-size:19px}
+.poi-main{flex:1 1 auto;min-width:0}
+.poi-name{font-size:16px;font-weight:800;line-height:1.3}
+.poi-place{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.35}
+.poi-scene{font-size:14.5px;line-height:1.5;color:#dbe4f0;margin-top:7px}
+.poi-dir{flex:0 0 auto;color:var(--accent);font-size:13.5px;font-weight:850;white-space:nowrap}
+.poi-note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:10px}
 .cast-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 10px;margin-top:6px}
 .actor{text-align:center;min-width:0;padding:2px 0}
 .face{
@@ -1460,6 +1471,94 @@ function similarItems(item){
     .sort((a, b) => b.score - a.score || (b.x.rating || 0) - (a.x.rating || 0))
     .slice(0, 12).map(o => o.x);
 }
+
+/* Luoghi di interesse — prototipo 10 film, solo luoghi iconici/visitabili, dati verificati 2026-12-24 */
+const POINTS_OF_INTEREST = {
+  "il signore degli anelli la compagnia dell anello|2001": [
+    {name:"Hobbiton",place:"Matamata, Nuova Zelanda",lat:-37.85806,lng:175.67889,scene:"Qui è stata girata la Contea: il villaggio degli hobbit e la casa di Bilbo."},
+    {name:"Kaitoke Regional Park",place:"Upper Hutt, Nuova Zelanda",lat:-41.05994,lng:175.19150,scene:"Qui è stata girata Gran Burrone, la casa di Elrond dove si forma la Compagnia."},
+    {name:"Monte Ngauruhoe",place:"Parco Nazionale Tongariro, Nuova Zelanda",lat:-39.15694,lng:175.63194,scene:"Qui è stato girato il Monte Fato nelle riprese esterne del vulcano."},
+    {name:"Skippers Canyon",place:"Otago, Nuova Zelanda",lat:-44.83200,lng:168.69100,scene:"Qui è stata girata la fuga al guado del fiume davanti ai Cavalieri Neri."}
+  ],
+  "harry potter e la pietra filosofale|2001": [
+    {name:"Castello di Alnwick",place:"Alnwick, Inghilterra",lat:55.41560,lng:-1.70610,scene:"Qui sono state girate le scene esterne di Hogwarts e la prima lezione di volo."},
+    {name:"Cattedrale di Gloucester",place:"Gloucester, Inghilterra",lat:51.86700,lng:-2.24600,scene:"Qui sono state girate le scene nei corridoi di Hogwarts, usando i chiostri."},
+    {name:"Stazione di Goathland",place:"North Yorkshire, Inghilterra",lat:54.40000,lng:-0.71300,scene:"Qui è stata girata la stazione di Hogsmeade, dove arriva l'Hogwarts Express."},
+    {name:"Stazione di King's Cross",place:"Londra, Inghilterra",lat:51.53200,lng:-0.12400,scene:"Qui è stata girata la partenza dal binario 9 e 3/4 per Hogwarts."},
+    {name:"Leadenhall Market",place:"Londra, Inghilterra",lat:51.51280,lng:-0.08370,scene:"Qui sono state girate le strade intorno al Paiolo Magico e Diagon Alley."},
+    {name:"Christ Church",place:"Oxford, Inghilterra",lat:51.75000,lng:-1.24700,scene:"Qui sono state girate le scale e gli ambienti dell'ingresso della Sala Grande."}
+  ],
+  "il padrino|1972": [
+    {name:"Bar Vitelli",place:"Savoca, Sicilia",lat:37.94500,lng:15.34100,scene:"Qui è stata girata la scena in cui Michael incontra il padre di Apollonia."},
+    {name:"Chiesa di San Nicolò",place:"Savoca, Sicilia",lat:37.94600,lng:15.34000,scene:"Qui è stata girata la scena del matrimonio siciliano di Michael e Apollonia."},
+    {name:"Forza d'Agrò",place:"Sicilia, Italia",lat:37.91500,lng:15.33500,scene:"Qui sono state girate le scene nel paese siciliano della famiglia Corleone."},
+    {name:"Castello degli Schiavi",place:"Fiumefreddo di Sicilia, Italia",lat:37.81900,lng:15.20600,scene:"Qui è stata girata la villa in cui Michael si nasconde durante l'esilio in Sicilia."},
+    {name:"Old St. Patrick's Cathedral",place:"Manhattan, New York, USA",lat:40.72300,lng:-73.99500,scene:"Qui è stata girata la scena del battesimo in cattedrale."}
+  ],
+  "inception|2010": [
+    {name:"Pont de Bir-Hakeim",place:"Parigi, Francia",lat:48.85560,lng:2.28760,scene:"Qui è stata girata la camminata di Cobb e Ariadne sul ponte a due livelli sulla Senna."},
+    {name:"Medina di Tangeri",place:"Tangeri, Marocco",lat:35.78800,lng:-5.81300,scene:"Qui è stata girata la fuga nei vicoli del mercato ambientata a Mombasa."},
+    {name:"Fortress Mountain",place:"Alberta, Canada",lat:50.82500,lng:-115.20800,scene:"Qui è stata girata la fortezza innevata tra le montagne."},
+    {name:"University College London",place:"Londra, Inghilterra",lat:51.52400,lng:-0.13400,scene:"Qui è stata girata la scena in biblioteca con il professor Miles."}
+  ],
+  "dune|2021": [
+    {name:"Wadi Rum",place:"Giordania",lat:29.57600,lng:35.42000,scene:"Qui sono state girate le scene nei canyon rocciosi di Arrakis."},
+    {name:"Deserto di Liwa",place:"Abu Dhabi, Emirati Arabi Uniti",lat:23.13000,lng:53.78000,scene:"Qui sono state girate le scene tra i mari di dune di Arrakis."},
+    {name:"Stadlandet, Drage",place:"Norvegia",lat:62.10000,lng:5.03000,scene:"Qui è stata girata la costa fredda e piovosa di Caladan, casa degli Atreides."}
+  ],
+  "joker|2019": [
+    {name:"Scale di West 167th Street",place:"Bronx, New York, USA",lat:40.84300,lng:-73.92300,scene:"Qui è stata girata la scalinata che Arthur percorre ogni giorno e dove balla in costume."},
+    {name:"Brooklyn Army Terminal",place:"Brooklyn, New York, USA",lat:40.64600,lng:-74.02600,scene:"Qui è stata girata la scena all'esterno dell'ospedale psichiatrico Arkham."},
+    {name:"Market Street",place:"Newark, New Jersey, USA",lat:40.73600,lng:-74.17200,scene:"Qui è stata girata la scena in centro in cui Arthur lavora con il cartello pubblicitario."},
+    {name:"Stazione Ninth Avenue",place:"Sunset Park, Brooklyn, USA",lat:40.64400,lng:-74.00500,scene:"Qui è stata girata la scena sulla banchina abbandonata della metropolitana."}
+  ],
+  "pulp fiction|1994": [
+    {name:"Ex Grand Central Bowl, Flower Street",place:"Glendale, California, USA",lat:34.16100,lng:-118.25100,scene:"Qui è stata girata la scena all'esterno del ristorante Jack Rabbit Slim's."},
+    {name:"Raymond Theatre",place:"Pasadena, California, USA",lat:34.14700,lng:-118.14800,scene:"Qui è stata girata la scena all'esterno del palazzetto dell'incontro di boxe di Butch."},
+    {name:"Kendall Alley / Hayes Alley",place:"Pasadena, California, USA",lat:34.14600,lng:-118.14900,scene:"Qui è stata girata la fuga di Butch nel vicolo dopo l'incontro di boxe."}
+  ],
+  "il cavaliere oscuro|2008": [
+    {name:"Old Main Post Office",place:"Chicago, USA",lat:41.87600,lng:-87.64000,scene:"Qui è stata girata la rapina in banca che apre il film."},
+    {name:"Daley Center",place:"Chicago, USA",lat:41.88400,lng:-87.63000,scene:"Qui è stata girata la scena all'esterno della Wayne Enterprises."},
+    {name:"Lower Wacker Drive",place:"Chicago, USA",lat:41.88700,lng:-87.63500,scene:"Qui è stato girato il grande inseguimento sotterraneo con i camion."},
+    {name:"Two International Finance Centre",place:"Hong Kong",lat:22.28500,lng:114.15800,scene:"Qui è stata girata la missione di Batman nel grattacielo di Hong Kong."},
+    {name:"Willis Tower",place:"Chicago, USA",lat:41.87900,lng:-87.63600,scene:"Qui è stata girata la scena in cui Batman osserva Gotham dall'alto."}
+  ],
+  "interstellar|2014": [
+    {name:"Seaman Stadium",place:"Okotoks, Alberta, Canada",lat:50.72500,lng:-113.97500,scene:"Qui è stata girata la partita di baseball interrotta dalla tempesta di polvere."},
+    {name:"Main Street, Fort Macleod",place:"Alberta, Canada",lat:49.72500,lng:-113.40000,scene:"Qui è stata girata la traversata della cittadina durante la tempesta di polvere."},
+    {name:"Ghiacciaio Svínafellsjökull",place:"Skaftafell, Islanda",lat:64.01600,lng:-16.87900,scene:"Qui è stato girato il pianeta di ghiaccio del dottor Mann."},
+    {name:"Campo di lava Eldhraun",place:"Kirkjubæjarklaustur, Islanda",lat:63.78000,lng:-18.15000,scene:"Qui è stata girata la superficie del pianeta d'acqua di Miller."},
+    {name:"Westin Bonaventure Hotel",place:"Los Angeles, USA",lat:34.05300,lng:-118.25600,scene:"Qui sono state girate le scene interne della base segreta della NASA."}
+  ],
+  "c era una volta a hollywood|2019": [
+    {name:"Musso & Frank Grill",place:"Hollywood, Los Angeles, USA",lat:34.10200,lng:-118.33600,scene:"Qui è stata girata la scena in cui Rick incontra l'agente Marvin Schwarz."},
+    {name:"Cinerama Dome",place:"Hollywood, Los Angeles, USA",lat:34.09800,lng:-118.32600,scene:"Qui è stata girata la scena del cinema con l'insegna luminosa nella Los Angeles del 1969."},
+    {name:"El Coyote",place:"Los Angeles, USA",lat:34.07600,lng:-118.34400,scene:"Qui sono state girate le scene serali nel ristorante messicano storico."},
+    {name:"Corriganville Park",place:"Simi Valley, California, USA",lat:34.26000,lng:-118.63800,scene:"Qui è stato girato lo Spahn Ranch, usando il ranch western del parco."},
+    {name:"Hollywood Boulevard",place:"Hollywood, Los Angeles, USA",lat:34.10250,lng:-118.33300,scene:"Qui sono state girate le scene sul boulevard riportato indietro al 1969."}
+  ]
+};
+function pointsOfInterestFor(item){
+  if (!item || item.kind === "show") return null;
+  return POINTS_OF_INTEREST[norm(item.title) + "|" + (item.year || "")] || null;
+}
+function pointsOfInterestHTML(item){
+  const places = pointsOfInterestFor(item);
+  if (!places || !places.length) return "";
+  return '<h2 class="section-title">Luoghi di interesse</h2>'
+    + '<div class="poi-list">' + places.map(p => {
+        const dir = "https://www.google.com/maps/dir/?api=1&destination=" + p.lat + "," + p.lng;
+        return '<a class="poi-card" href="' + dir + '" target="_blank" rel="noopener noreferrer" aria-label="Indicazioni per ' + esc(p.name) + '">'
+          + '<span class="poi-pin" aria-hidden="true">📍</span>'
+          + '<span class="poi-main"><span class="poi-name">' + esc(p.name) + '</span>'
+          + '<span class="poi-place" style="display:block">' + esc(p.place) + '</span>'
+          + '<span class="poi-scene" style="display:block">' + esc(p.scene) + '</span></span>'
+          + '<span class="poi-dir">Indicazioni ›</span></a>';
+      }).join("") + '</div>'
+    + '<p class="poi-note">Tocca un luogo per aprire Google Maps con le indicazioni per arrivarci.</p>';
+}
+
 function detailHTML(item){
   const key = item.key;
   const isSeen = key && (S.watchedKeys.has(key) || S.seriesKeys.has(key));
@@ -1489,6 +1588,7 @@ function detailHTML(item){
   html += episodesHTML(item);
   html += '<h2 class="section-title">Dove guardarlo</h2>' + offersHTML(item);
   html += '<div id="cast-box">' + castHTML(item, { cast: item.cast || [] }, false) + '</div>';
+  html += pointsOfInterestHTML(item);
   // Azioni personali
   html += '<h2 class="section-title">La tua scheda</h2>';
   if (isSeen) html += '<p class="center-note" style="margin:0 0 12px"><span class="pill seen">' + (isShow ? "Già vista ✓" : "Già visto ✓") + '</span></p>';
