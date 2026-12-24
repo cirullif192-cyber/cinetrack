@@ -444,6 +444,16 @@ details.help li{margin:5px 0}
   h1.page{font-size:27px}
   #tabbar button{font-size:10px}
 }
+
+.loc-open-btn{width:100%;min-height:54px;font-size:16px}
+.loc-map{height:min(58dvh,520px);min-height:320px;border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);margin-top:14px;z-index:0}
+.loc-map .leaflet-container{height:100%;width:100%;background:#0b0e14;font:inherit}
+.loc-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.loc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px}
+.loc-name{font-size:16px;font-weight:780;line-height:1.3}
+.loc-place{font-size:13.5px;color:var(--accent);font-weight:700;margin-top:2px}
+.loc-scene{font-size:14.5px;line-height:1.5;color:#dbe4f0;margin-top:7px}
+.loc-gmaps{display:inline-block;margin-top:9px;color:var(--accent);font-weight:760;text-decoration:none;font-size:14.5px}
 </style>
 </head>
 <body>
@@ -1458,6 +1468,169 @@ function similarItems(item){
     .sort((a, b) => b.score - a.score || (b.x.rating || 0) - (a.x.rating || 0))
     .slice(0, 12).map(o => o.x);
 }
+/* Luoghi delle riprese — prototipo 10 film, dati pubblici verificati 2026-12-24 */
+const FILMING_LOCATIONS = {
+  "il signore degli anelli la compagnia dell anello|2001": [
+    {name:"Hobbiton, Alexander Farm",place:"Matamata, Nuova Zelanda",lat:-37.85806,lng:175.67889,scene:"Il villaggio degli hobbit e la casa di Bilbo nella Contea."},
+    {name:"Monte Victoria",place:"Wellington, Nuova Zelanda",lat:-41.29833,lng:174.79028,scene:"Il sentiero nel bosco dove gli hobbit si nascondono dai Cavalieri Neri."},
+    {name:"Kaitoke Regional Park",place:"Upper Hutt, Nuova Zelanda",lat:-41.05994,lng:175.19150,scene:"Gran Burrone, la casa di Elrond dove si forma la Compagnia."},
+    {name:"Monte Ngauruhoe",place:"Parco Nazionale Tongariro, Nuova Zelanda",lat:-39.15694,lng:175.63194,scene:"Il vulcano usato come Monte Fato nelle riprese esterne."},
+    {name:"Whakapapa, Monte Ruapehu",place:"Parco Nazionale Tongariro, Nuova Zelanda",lat:-39.23528,lng:175.55944,scene:"Le pendici vulcaniche delle scene ambientate a Mordor."},
+    {name:"Skippers Canyon",place:"Otago, Nuova Zelanda",lat:-44.83200,lng:168.69100,scene:"Il guado del fiume inseguito dai Cavalieri Neri."}
+  ],
+  "harry potter e la pietra filosofale|2001": [
+    {name:"Castello di Alnwick",place:"Alnwick, Inghilterra",lat:55.41560,lng:-1.70610,scene:"Gli esterni di Hogwarts e la prima lezione di volo."},
+    {name:"Cattedrale di Gloucester",place:"Gloucester, Inghilterra",lat:51.86700,lng:-2.24600,scene:"I chiostri diventati corridoi di Hogwarts."},
+    {name:"Cattedrale di Durham",place:"Durham, Inghilterra",lat:54.77300,lng:-1.57600,scene:"Corridoi, cortili e aule della scuola di magia."},
+    {name:"Stazione di Goathland",place:"North Yorkshire, Inghilterra",lat:54.40000,lng:-0.71300,scene:"La stazione di Hogsmeade dove arriva l'Hogwarts Express."},
+    {name:"Stazione di King's Cross",place:"Londra, Inghilterra",lat:51.53200,lng:-0.12400,scene:"Il binario 9 e 3/4 da cui parte il treno per Hogwarts."},
+    {name:"Leadenhall Market",place:"Londra, Inghilterra",lat:51.51280,lng:-0.08370,scene:"Le strade intorno al Paiolo Magico e Diagon Alley."},
+    {name:"Christ Church",place:"Oxford, Inghilterra",lat:51.75000,lng:-1.24700,scene:"Scale e ambienti che ispirano l'ingresso della Sala Grande."},
+    {name:"Abbazia di Lacock",place:"Wiltshire, Inghilterra",lat:51.41500,lng:-2.11700,scene:"Aule e chiostri usati per le scene scolastiche."}
+  ],
+  "il padrino|1972": [
+    {name:"Bar Vitelli",place:"Savoca, Sicilia",lat:37.94500,lng:15.34100,scene:"Michael incontra il padre di Apollonia nel bar del paese."},
+    {name:"Chiesa di San Nicolò",place:"Savoca, Sicilia",lat:37.94600,lng:15.34000,scene:"La chiesa del matrimonio siciliano di Michael e Apollonia."},
+    {name:"Forza d'Agrò",place:"Sicilia, Italia",lat:37.91500,lng:15.33500,scene:"Strade e piazze del paese siciliano della famiglia Corleone."},
+    {name:"Castello degli Schiavi",place:"Fiumefreddo di Sicilia, Italia",lat:37.81900,lng:15.20600,scene:"La villa dove Michael si nasconde durante l'esilio in Sicilia."},
+    {name:"Casa Corleone, Todt Hill",place:"Staten Island, New York, USA",lat:40.61700,lng:-74.14500,scene:"La casa di famiglia e il matrimonio che apre il film."},
+    {name:"Old St. Patrick's Cathedral",place:"Manhattan, New York, USA",lat:40.72300,lng:-73.99500,scene:"La cattedrale della scena del battesimo."},
+    {name:"Mott Street",place:"Little Italy, New York, USA",lat:40.71600,lng:-73.99800,scene:"Le strade dell'attività di importazione della famiglia."}
+  ],
+  "inception|2010": [
+    {name:"Pont de Bir-Hakeim",place:"Parigi, Francia",lat:48.85560,lng:2.28760,scene:"Cobb e Ariadne camminano sul ponte a due livelli sulla Senna."},
+    {name:"Rue César-Franck",place:"Parigi, Francia",lat:48.85100,lng:2.31800,scene:"Il caffè parigino della lezione sui sogni condivisi."},
+    {name:"Palais Galliera",place:"Parigi, Francia",lat:48.86500,lng:2.29700,scene:"L'ingresso della scuola di architettura frequentata da Ariadne."},
+    {name:"Medina di Tangeri",place:"Tangeri, Marocco",lat:35.78800,lng:-5.81300,scene:"I vicoli del mercato usati per l'inseguimento ambientato a Mombasa."},
+    {name:"Fortress Mountain",place:"Alberta, Canada",lat:50.82500,lng:-115.20800,scene:"La fortezza innevata tra le montagne canadesi."},
+    {name:"Commodore Schuyler F. Heim Bridge",place:"Los Angeles, USA",lat:33.77500,lng:-118.22000,scene:"Il ponte della sequenza con il furgone sotto la pioggia."},
+    {name:"Abalone Cove",place:"Rancho Palos Verdes, USA",lat:33.73700,lng:-118.37800,scene:"La spiaggia sotto il castello giapponese dell'apertura."},
+    {name:"University College London",place:"Londra, Inghilterra",lat:51.52400,lng:-0.13400,scene:"La biblioteca dove Cobb incontra il professor Miles."}
+  ],
+  "dune|2021": [
+    {name:"Wadi Rum",place:"Giordania",lat:29.57600,lng:35.42000,scene:"I canyon rocciosi di Arrakis e i percorsi dei Fremen."},
+    {name:"Deserto di Liwa",place:"Abu Dhabi, Emirati Arabi Uniti",lat:23.13000,lng:53.78000,scene:"I mari di dune infinite del pianeta deserto."},
+    {name:"Stadlandet, Drage",place:"Norvegia",lat:62.10000,lng:5.03000,scene:"La costa fredda e piovosa di Caladan, casa degli Atreides."},
+    {name:"Origo Studios",place:"Budapest, Ungheria",lat:47.49000,lng:19.17000,scene:"Interni, palazzi e set costruiti per Arrakeen e le astronavi."}
+  ],
+  "joker|2019": [
+    {name:"Scale di West 167th Street",place:"Bronx, New York, USA",lat:40.84300,lng:-73.92300,scene:"La scalinata che Arthur percorre ogni giorno e dove balla in costume."},
+    {name:"Anderson Avenue",place:"Bronx, New York, USA",lat:40.84400,lng:-73.92350,scene:"L'esterno del palazzo dove Arthur vive con la madre."},
+    {name:"2335 12th Avenue",place:"Harlem, New York, USA",lat:40.81900,lng:-73.96000,scene:"L'agenzia di clown dove lavora Arthur."},
+    {name:"Brooklyn Army Terminal",place:"Brooklyn, New York, USA",lat:40.64600,lng:-74.02600,scene:"L'esterno dell'ospedale psichiatrico Arkham."},
+    {name:"Market Street",place:"Newark, New Jersey, USA",lat:40.73600,lng:-74.17200,scene:"La strada del centro dove Arthur lavora con il cartello pubblicitario."},
+    {name:"Stazione Ninth Avenue",place:"Sunset Park, Brooklyn, USA",lat:40.64400,lng:-74.00500,scene:"La banchina abbandonata della metropolitana."}
+  ],
+  "pulp fiction|1994": [
+    {name:"Hawthorne Grill (sito)",place:"Hawthorne, Los Angeles, USA",lat:33.90800,lng:-118.35300,scene:"La tavola calda delle scene di apertura e chiusura, oggi demolita."},
+    {name:"Van Ness Avenue / Harold Way",place:"Hollywood, Los Angeles, USA",lat:34.10200,lng:-118.31600,scene:"Il palazzo dell'appartamento di Brett, oggi demolito."},
+    {name:"3519 La Clede Avenue",place:"Atwater Village, Los Angeles, USA",lat:34.11700,lng:-118.25900,scene:"La casa di Lance, dove Vincent torna con Mia."},
+    {name:"1435 Flower Street",place:"Glendale, California, USA",lat:34.16100,lng:-118.25100,scene:"L'esterno del ristorante Jack Rabbit Slim's."},
+    {name:"Raymond Theatre",place:"Pasadena, California, USA",lat:34.14700,lng:-118.14800,scene:"Il teatro dell'incontro di boxe di Butch."},
+    {name:"River Glen Motel (sito)",place:"Los Angeles, USA",lat:34.11800,lng:-118.26300,scene:"Il motel dove Butch si nasconde, oggi demolito."}
+  ],
+  "il cavaliere oscuro|2008": [
+    {name:"Old Main Post Office",place:"Chicago, USA",lat:41.87600,lng:-87.64000,scene:"La banca della rapina che apre il film."},
+    {name:"Daley Center",place:"Chicago, USA",lat:41.88400,lng:-87.63000,scene:"L'esterno della sede della Wayne Enterprises."},
+    {name:"IBM Building",place:"Chicago, USA",lat:41.88900,lng:-87.62700,scene:"Uffici e sala riunioni della Wayne Enterprises."},
+    {name:"Lower Wacker Drive",place:"Chicago, USA",lat:41.88700,lng:-87.63500,scene:"La strada sotterranea del grande inseguimento con i camion."},
+    {name:"Ex fabbrica Brach's",place:"Chicago, USA",lat:41.88600,lng:-87.74200,scene:"L'edificio reale demolito per la scena dell'ospedale di Gotham."},
+    {name:"Two International Finance Centre",place:"Hong Kong",lat:22.28500,lng:114.15800,scene:"Il grattacielo della missione di Batman a Hong Kong."},
+    {name:"Willis Tower",place:"Chicago, USA",lat:41.87900,lng:-87.63600,scene:"Il tetto da cui Batman osserva Gotham dall'alto."}
+  ],
+  "interstellar|2014": [
+    {name:"Area di Pekisko / Longview",place:"Alberta, Canada",lat:50.42000,lng:-114.08000,scene:"La fattoria dei Cooper e il grande campo di mais piantato per il film."},
+    {name:"Seaman Stadium",place:"Okotoks, Alberta, Canada",lat:50.72500,lng:-113.97500,scene:"La partita di baseball interrotta dalla tempesta di polvere."},
+    {name:"Fort Macleod",place:"Alberta, Canada",lat:49.72500,lng:-113.40000,scene:"Le strade cittadine travolte dalla polvere."},
+    {name:"Ghiacciaio Svínafellsjökull",place:"Skaftafell, Islanda",lat:64.01600,lng:-16.87900,scene:"Il pianeta di ghiaccio del dottor Mann."},
+    {name:"Campo di lava Eldhraun",place:"Kirkjubæjarklaustur, Islanda",lat:63.78000,lng:-18.15000,scene:"La superficie del pianeta d'acqua di Miller."},
+    {name:"Westin Bonaventure Hotel",place:"Los Angeles, USA",lat:34.05300,lng:-118.25600,scene:"Gli interni della base segreta della NASA."}
+  ],
+  "c era una volta a hollywood|2019": [
+    {name:"Musso & Frank Grill",place:"Hollywood, Los Angeles, USA",lat:34.10200,lng:-118.33600,scene:"Il ristorante dove Rick incontra l'agente Marvin Schwarz."},
+    {name:"Cinerama Dome",place:"Hollywood, Los Angeles, USA",lat:34.09800,lng:-118.32600,scene:"Il cinema con l'insegna luminosa nella Los Angeles del 1969."},
+    {name:"El Coyote",place:"Los Angeles, USA",lat:34.07600,lng:-118.34400,scene:"Il ristorante messicano storico usato nelle scene serali."},
+    {name:"Corriganville Park",place:"Simi Valley, California, USA",lat:34.26000,lng:-118.63800,scene:"Il ranch western usato come Spahn Ranch."},
+    {name:"Hollywood Boulevard",place:"Hollywood, Los Angeles, USA",lat:34.10250,lng:-118.33300,scene:"Il boulevard riportato indietro al 1969 con insegne e negozi d'epoca."},
+    {name:"Cielo Drive / Bella Drive",place:"Los Angeles, USA",lat:34.09400,lng:-118.42700,scene:"L'inizio della strada collinare dove vive Rick Dalton."}
+  ]
+};
+function filmingLocationsFor(item){
+  if (!item || item.kind === "show") return null;
+  return FILMING_LOCATIONS[norm(item.title) + "|" + (item.year || "")] || null;
+}
+function locationsSectionHTML(item){
+  const locs = filmingLocationsFor(item);
+  if (!locs) return "";
+  return '<h2 class="section-title">Luoghi delle riprese</h2>'
+    + '<button class="btn ghost loc-open-btn" data-act="locations-open">🗺️ Apri la mappa · ' + locs.length + ' luoghi</button>'
+    + '<p class="center-note" style="text-align:left">Tocca un pin sulla mappa per vedere il luogo reale e la scena girata lì.</p>';
+}
+function locationCardHTML(loc, idx){
+  const gmaps = "https://www.google.com/maps/search/?api=1&query=" + loc.lat + "," + loc.lng;
+  return '<div class="loc-card" id="loc-card-' + idx + '">'
+    + '<div class="loc-name">' + (idx + 1) + '. ' + esc(loc.name) + '</div>'
+    + '<div class="loc-place">' + esc(loc.place) + '</div>'
+    + '<p class="loc-scene">' + esc(loc.scene) + '</p>'
+    + '<a class="loc-gmaps" href="' + gmaps + '" target="_blank" rel="noopener noreferrer">Apri in Google Maps ›</a></div>';
+}
+function locationsSheetHTML(item){
+  const locs = filmingLocationsFor(item) || [];
+  return '<h1 class="page" style="margin-top:8px">Luoghi delle riprese</h1>'
+    + '<p class="sub">' + esc(item.title) + (item.year ? " (" + item.year + ")" : "") + ' · ' + locs.length + ' luoghi principali</p>'
+    + '<div id="loc-map" class="loc-map"><div class="loading">Carico la mappa…</div></div>'
+    + '<p class="center-note" style="text-align:left">Pizzica per zoomare, tocca un pin per i dettagli. Se la mappa non carica, usa la lista qui sotto.</p>'
+    + '<div class="loc-list">' + locs.map(locationCardHTML).join("") + '</div>';
+}
+let leafletPromise = null;
+function loadLeaflet(){
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletPromise) return leafletPromise;
+  leafletPromise = new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    js.onload = () => resolve(window.L);
+    js.onerror = () => { leafletPromise = null; reject(new Error("leaflet")); };
+    document.head.appendChild(js);
+  });
+  return leafletPromise;
+}
+function initLocationsMap(item){
+  const locs = filmingLocationsFor(item) || [];
+  const box = document.getElementById("loc-map");
+  if (!box || !locs.length) return;
+  loadLeaflet().then(L => {
+    if (!document.body.contains(box)) return;
+    box.innerHTML = "";
+    const map = L.map(box, { scrollWheelZoom: true, attributionControl: true });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "© OpenStreetMap"
+    }).addTo(map);
+    const bounds = [];
+    locs.forEach((loc, idx) => {
+      const marker = L.marker([loc.lat, loc.lng]).addTo(map);
+      const gmaps = "https://www.google.com/maps/search/?api=1&query=" + loc.lat + "," + loc.lng;
+      marker.bindPopup("<b>" + esc(loc.name) + "</b><br>" + esc(loc.place) + "<br>" + esc(loc.scene)
+        + '<br><a href="' + gmaps + '" target="_blank" rel="noopener noreferrer">Apri in Google Maps</a>');
+      marker.on("click", () => {
+        const card = document.getElementById("loc-card-" + idx);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      bounds.push([loc.lat, loc.lng]);
+    });
+    if (bounds.length === 1) map.setView(bounds[0], 10);
+    else map.fitBounds(bounds, { padding: [28, 28] });
+    setTimeout(() => map.invalidateSize(), 250);
+  }).catch(() => {
+    box.innerHTML = '<div class="empty"><b>Mappa non caricata</b>Controlla la connessione: intanto puoi usare la lista dei luoghi qui sotto, con i link a Google Maps.</div>';
+  });
+}
+
 function detailHTML(item){
   const key = item.key;
   const isSeen = key && (S.watchedKeys.has(key) || S.seriesKeys.has(key));
@@ -1487,6 +1660,7 @@ function detailHTML(item){
   html += episodesHTML(item);
   html += '<h2 class="section-title">Dove guardarlo</h2>' + offersHTML(item);
   html += '<div id="cast-box">' + castHTML(item, { cast: item.cast || [] }, false) + '</div>';
+  html += locationsSectionHTML(item);
   // Azioni personali
   html += '<h2 class="section-title">La tua scheda</h2>';
   if (isSeen) html += '<p class="center-note" style="margin:0 0 12px"><span class="pill seen">' + (isShow ? "Già vista ✓" : "Già visto ✓") + '</span></p>';
@@ -2010,6 +2184,7 @@ document.addEventListener("click", ev => {
       if (entry) openSheet(() => listSheet(entry.title, entry.items), entry.title);
       break;
     }
+    case "locations-open": { const item = currentDetailItem(); if (item){ openSheet(() => locationsSheetHTML(item), "Luoghi delle riprese"); setTimeout(() => initLocationsMap(item), 60); } break; }
     case "detail-wl": { const item = currentDetailItem(); if (item){ toggleWatchlist(item); refreshSheet(); } break; }
     case "detail-seen": { const item = currentDetailItem(); if (item){ markSeen(item); refreshSheet(); } break; }
     case "detail-similar-scroll": {
