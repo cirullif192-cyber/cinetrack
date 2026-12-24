@@ -24,7 +24,7 @@ html,body{height:100%}
 body{
   background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
-  height:100dvh;overflow:hidden;overscroll-behavior:none;
+  height:100vh;height:100svh;overflow:hidden;overscroll-behavior:none;
   -webkit-font-smoothing:antialiased;
 }
 button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
@@ -35,29 +35,31 @@ img{display:block}
 
 /* ---------- Splash ---------- */
 #splash{
-  position:fixed;inset:0;z-index:200;background:#000;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-  transition:opacity .45s ease;padding:24px;text-align:center;
+  position:fixed;top:0;left:0;right:0;height:100vh;height:100svh;z-index:200;background:#000;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:14px;
+  transition:opacity .45s ease;padding:calc(env(safe-area-inset-top) + 34svh) 24px 24px;text-align:center;
+  contain:layout paint;
 }
 #splash.gone{opacity:0;pointer-events:none}
-#splash .logo{font-size:15px;letter-spacing:.42em;font-weight:800;color:var(--muted)}
+#splash .logo{flex:0 0 20px;height:20px;line-height:20px;font-size:15px;letter-spacing:.42em;font-weight:800;color:var(--muted);white-space:nowrap}
 #splash .logo b{color:var(--accent)}
-#splash .msg{font-size:26px;font-weight:700;letter-spacing:.01em}
-#splash .dots{display:flex;gap:7px}
+#splash .msg{flex:0 0 34px;height:34px;line-height:34px;font-size:26px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
+#splash .dots{flex:0 0 10px;height:10px;display:flex;align-items:center;gap:7px}
 #splash .dots i{width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:.25;animation:pulse 1s infinite}
 #splash .dots i:nth-child(2){animation-delay:.18s}
 #splash .dots i:nth-child(3){animation-delay:.36s}
 @keyframes pulse{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:1;transform:scale(1.25)}}
 
 /* ---------- Layout ---------- */
-#app{display:flex;flex-direction:column;height:100dvh}
+#app{display:flex;flex-direction:column;height:100vh;height:100svh}
 header{
-  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+  flex:0 0 calc(61px + env(safe-area-inset-top));height:calc(61px + env(safe-area-inset-top));
+  display:flex;align-items:center;justify-content:space-between;
   padding:calc(8px + env(safe-area-inset-top)) 16px 8px;
   background:rgba(11,14,20,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line);z-index:20;
 }
-header .brand{font-size:19px;font-weight:800;letter-spacing:.22em}
+header .brand{height:44px;line-height:44px;font-size:19px;font-weight:800;letter-spacing:.22em;white-space:nowrap}
 header .brand b{color:var(--accent)}
 .icon-btn{
   width:44px;height:44px;border-radius:50%;background:var(--card);
@@ -72,7 +74,7 @@ main{
   padding:12px 16px calc(var(--tab-h) + env(safe-area-inset-bottom) + 26px);
 }
 .view{max-width:640px;margin:0 auto;width:100%}
-h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
+h1.page{min-height:34px;font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:34px}
 .sub{color:var(--muted);font-size:15px;line-height:1.45;margin-top:6px}
 .section-title{font-size:19px;font-weight:750;margin:26px 0 12px}
 .section-title:first-child{margin-top:4px}
@@ -400,7 +402,7 @@ h1.page{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.12}
 }
 
 /* ---------- Login ---------- */
-#login{height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#login{height:100vh;height:100svh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .login-inner{max-width:480px;margin:0 auto;padding:calc(34px + env(safe-area-inset-top)) 20px calc(34px + env(safe-area-inset-bottom))}
 .login-logo{text-align:center;font-size:15px;letter-spacing:.42em;font-weight:800;color:var(--muted)}
 .login-logo b{color:var(--accent)}
@@ -2169,6 +2171,7 @@ function showLogin(errorMsg){
     + '</div>';
   box.classList.remove("hidden");
   box.scrollTop = 0;
+  markSplashReady();
 }
 function showDataProblem(kind, detail){
   $("#app").classList.add("hidden");
@@ -2196,6 +2199,7 @@ function showDataProblem(kind, detail){
     + '</div>' + HELP_HTML + '</div>';
   box.classList.remove("hidden");
   box.scrollTop = 0;
+  markSplashReady();
 }
 async function submitLogin(){
   const owner = ($("#in-owner").value || "").trim();
@@ -2241,6 +2245,7 @@ async function tryLoad(fromLogin){
     $("#login").classList.add("hidden");
     $("#app").classList.remove("hidden");
     render();
+    markSplashReady();
     return true;
   } catch(e){
     if (e.status === 401 || e.status === 403){
@@ -2267,15 +2272,25 @@ function logout(){
 /* ============================================================
    Avvio
    ============================================================ */
+let splashMinDone = false, splashReady = false;
+function maybeHideSplash(){
+  if (!splashMinDone || !splashReady) return;
+  const sp = $("#splash");
+  if (!sp || sp.classList.contains("gone")) return;
+  sp.classList.add("gone");
+  setTimeout(() => sp.remove(), 550);
+}
+function markSplashReady(){ splashReady = true; maybeHideSplash(); }
 function boot(){
-  // Splash: solo alla prima apertura di questa sessione/app, mai ai cambi tab.
+  // Splash: solo alla prima apertura; resta finché la prima schermata è pronta,
+  // così titolo e header non saltano mentre i dati caricano.
   if (!S.splashShown){
     S.splashShown = true;
-    setTimeout(() => {
-      const sp = $("#splash");
-      sp.classList.add("gone");
-      setTimeout(() => sp.remove(), 550);
-    }, 900);
+    setTimeout(() => { splashMinDone = true; maybeHideSplash(); }, 900);
+    // Sicurezza: mai bloccare l'app sullo splash se la rete è lentissima.
+    setTimeout(() => { splashReady = true; splashMinDone = true; maybeHideSplash(); }, 6000);
+  } else {
+    splashMinDone = true; splashReady = true; maybeHideSplash();
   }
   const token = lsGet("ct_token", "");
   if (token){
