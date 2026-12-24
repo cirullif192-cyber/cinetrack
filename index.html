@@ -1272,10 +1272,12 @@ function sagaSheet(sg){
 function statCard(id, value, label){
   return '<button class="stat-card" data-act="stat-open" data-stat="' + esc(id) + '"><b>' + esc(value) + '</b><span>' + esc(label) + '</span></button>';
 }
-function rankRows(idPrefix, entries){
+function rankRows(idPrefix, entries, directorMode){
   const max = entries.length ? entries[0][1].length : 1;
   return '<div class="rows" style="margin-top:0">' + entries.map(([name, items], i) =>
-    '<button class="rank-row" data-act="stat-open" data-stat="' + esc(idPrefix + i) + '">'
+    (directorMode
+      ? '<button class="rank-row" data-act="director-open" data-director="' + esc(name) + '">'
+      : '<button class="rank-row" data-act="stat-open" data-stat="' + esc(idPrefix + i) + '">')
     + '<span class="r-name">' + esc(name) + '</span><span class="r-count">' + items.length + '</span>'
     + '<span class="bar"><i style="width:' + Math.max(4, Math.round(items.length / max * 100)) + '%"></i></span></button>').join("") + '</div>';
 }
@@ -1349,10 +1351,11 @@ function viewStatistiche(){
     const genres = S.statsExpand.gen ? genresAll : genresAll.slice(0, 10);
     html += '<h2 class="section-title">Generi più visti</h2>' + rankRows("gen", genres) + expandBtn("gen", genresAll.length);
 
-    const directorsAll = groupBy(w.filter(x => x.director), x => x.director);
-    directorsAll.forEach(([name, items], i) => reg("dir" + i, "Regia di " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
+    const directorsAll = groupBy(w.filter(x => x.director), x => String(x.director).split(/\s*,\s*/).filter(Boolean));
     const directors = S.statsExpand.dir ? directorsAll : directorsAll.slice(0, 10);
-    if (directors.length) html += '<h2 class="section-title">Registi più visti</h2>' + rankRows("dir", directors) + expandBtn("dir", directorsAll.length);
+    if (directors.length) html += '<h2 class="section-title">Registi più visti</h2>'
+      + '<p class="sub" style="margin-top:-4px">Tocca un regista per vedere i film visti e quelli che ti mancano, come nelle saghe.</p>'
+      + rankRows("dir", directors, true) + expandBtn("dir", directorsAll.length);
 
     const platforms = groupBy(w, x => x.platforms || []).slice(0, 10);
     platforms.forEach(([name, items], i) => reg("plat" + i, "Disponibili su " + name, [...items].sort((a, b) => (b.rating || 0) - (a.rating || 0))));
@@ -1372,6 +1375,165 @@ function viewStatistiche(){
     + '<button class="btn ghost" style="margin-top:14px" data-act="reload-data">Aggiorna i dati dal repo</button>'
     + '<button class="btn danger" style="margin-top:10px" data-act="logout">Esci (rimuovi token e account)</button></div>';
   return html;
+}
+
+/* ============================================================
+   Scheda regista (come le saghe: visti + mancanti)
+   Filmografia da TMDB con la chiave salvata sul telefono:
+   search/person -> person/movie_credits (solo Director),
+   dettagli per escludere corti/documentari/futuri.
+   Cache locale 7 giorni; senza chiave/rete restano i visti.
+   ============================================================ */
+function directorNames(item){
+  return String((item && item.director) || "").split(/\s*,\s*/).filter(Boolean);
+}
+function localDirectorSeen(name){
+  return S.data.watched.filter(x => directorNames(x).includes(name))
+    .sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.title).localeCompare(String(b.title), "it"));
+}
+function directorRowHTML(entry){
+  const item = entry.item;
+  const meta = [item.year || "", entry.seen ? "" : "Mancante"].filter(Boolean).join(" · ");
+  let right;
+  if (entry.seen) right = '<span class="pill seen">Visto</span>';
+  else if (inWatchlist(item)) right = '<span class="pill on">In Da vedere</span>';
+  else right = '<span class="pill missing">Mancante</span>'
+    + '<button class="mini-btn" style="margin-left:8px" data-act="director-save" data-key="' + esc(item.key || "") + '">Salva</button>';
+  const ratingBit = num(item.rating) != null
+    ? '<span class="imdb">★ ' + fmtRating(item.rating) + (entry.seen ? "" : " TMDB") + '</span>' + (meta ? " · " : "") : "";
+  return '<div class="row" role="button" tabindex="0" data-act="director-film-open" data-key="' + esc(item.key || "")
+    + '" data-tmdb-id="' + esc(entry.tmdbId || "") + '">'
+    + posterHTML(item, false)
+    + '<div class="row-main"><div class="row-title">' + esc(item.title) + '</div>'
+    + '<div class="row-meta">' + ratingBit + esc(meta) + '</div></div>' + right + '</div>';
+}
+function directorProgressHTML(name, entries, note){
+  const total = entries.length;
+  const seen = entries.filter(e => e.seen).length;
+  const pct = total ? Math.round(seen / total * 100) : 0;
+  return '<p class="sub">' + seen + ' visti su ' + total + ' film da regista · ' + pct + '%</p>'
+    + '<div class="bar' + (seen >= total && total ? " full" : "") + '" style="margin-top:14px"><i style="width:' + pct + '%"></i></div>'
+    + (note ? '<p class="sub" style="margin-top:12px">' + esc(note) + '</p>' : "")
+    + (total ? '<div class="rows">' + entries.map(directorRowHTML).join("") + '</div>'
+             : '<div class="empty" style="margin-top:18px"><b>Nessun film trovato</b></div>');
+}
+function directorLocalEntries(name){
+  return localDirectorSeen(name).map(item => ({ item, seen: true, tmdbId: item.tmdbId || null }));
+}
+async function fetchDirectorFilmography(name){
+  const cache = lsJSON("ct_directors", {});
+  const ck = norm(name);
+  const cached = cache[ck];
+  if (cached && Date.now() - (cached.ts || 0) < 7 * 24 * 3600 * 1000 && Array.isArray(cached.films)) return cached.films;
+  try {
+    const search = await tmdbFetch("/search/person", { query: name, language: "it-IT", include_adult: "false" });
+    const people = (search.results || []).filter(x => norm(x.name) === norm(name));
+    const person = people.filter(x => x.known_for_department === "Directing")
+      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0]
+      || people.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0];
+    if (!person) throw new Error("person-not-found");
+    const credits = await tmdbFetch("/person/" + person.id + "/movie_credits", { language: "it-IT" });
+    const today = new Date().toISOString().slice(0, 10);
+    const seenIds = new Set();
+    const candidates = (credits.crew || [])
+      .filter(c => c.job === "Director" && c.release_date && c.release_date <= today && !c.adult
+        && !(c.genre_ids || []).includes(99) && !(c.genre_ids || []).includes(10770))
+      .filter(c => { if (seenIds.has(c.id)) return false; seenIds.add(c.id); return true; })
+      .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)));
+    // Dettagli (concorrenza limitata) per escludere corti e non usciti.
+    const films = [];
+    let idx = 0;
+    async function worker(){
+      while (idx < candidates.length){
+        const c = candidates[idx++];
+        let runtime = null, status = "Released", genres = c.genre_ids || [];
+        try {
+          const d = await tmdbFetch("/movie/" + c.id, { language: "it-IT" });
+          runtime = d.runtime || null; status = d.status || status;
+          genres = (d.genres || []).map(g => g.id);
+        } catch(e){ /* senza dettaglio teniamo il credito: meglio un mancante in più che uno in meno */ }
+        if (status !== "Released") continue;
+        if (genres.includes(99) || genres.includes(10770)) continue;
+        if (runtime && runtime < 40) continue;
+        films.push({
+          tmdbId: c.id, title: c.title || c.original_title || "", originalTitle: c.original_title || "",
+          year: +String(c.release_date).slice(0, 4) || null,
+          rating: num(c.vote_average) != null && c.vote_average > 0 ? Math.round(c.vote_average * 10) / 10 : null,
+          poster: c.poster_path ? "https://image.tmdb.org/t/p/w500" + c.poster_path : null,
+          desc: shortDesc(c.overview), runtime
+        });
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    films.sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.title).localeCompare(String(b.title), "it"));
+    cache[ck] = { ts: Date.now(), personId: person.id, films };
+    const keys = Object.keys(cache);
+    if (keys.length > 60) keys.sort((a, b) => (cache[a].ts || 0) - (cache[b].ts || 0)).slice(0, keys.length - 60).forEach(k => delete cache[k]);
+    lsSet("ct_directors", JSON.stringify(cache));
+    return films;
+  } catch(e){
+    if (cached && Array.isArray(cached.films)) return cached.films;
+    throw e;
+  }
+}
+function directorEntries(name, films){
+  const entries = [], usedKeys = new Set();
+  (films || []).forEach(f => {
+    const known = tmdbKnown(f.tmdbId, "movie", f.title, f.year)
+      || [...S.byKey.values()].find(it => norm(it.title) === norm(f.originalTitle) && (!f.year || Math.abs((+it.year || 0) - f.year) <= 1))
+      || null;
+    let item;
+    if (known) item = known;
+    else {
+      item = { title: f.title, year: f.year, rating: f.rating, ratingSource: "TMDB", kind: "movie",
+        director: name, durationMin: f.runtime || null, genres: [], platforms: [], offers: [],
+        desc: f.desc || "", poster: f.poster || null,
+        key: norm(f.title) + "|" + (f.year || ""), tmdbId: f.tmdbId, tmdbType: "movie", custom: true };
+      S.tmdbItems.set(item.key, item);
+    }
+    if (usedKeys.has(item.key)) return;
+    usedKeys.add(item.key);
+    entries.push({ item, seen: !!(item.key && S.watchedKeys.has(item.key)), tmdbId: f.tmdbId });
+  });
+  // Visti locali non agganciati alla filmografia TMDB: restano, mai falsi mancanti.
+  localDirectorSeen(name).forEach(item => {
+    if (usedKeys.has(item.key)) return;
+    usedKeys.add(item.key);
+    entries.push({ item, seen: true, tmdbId: item.tmdbId || null });
+  });
+  entries.sort((a, b) => (a.item.year || 9999) - (b.item.year || 9999)
+    || String(a.item.title).localeCompare(String(b.item.title), "it"));
+  return entries;
+}
+function directorSheet(name){
+  const local = directorLocalEntries(name);
+  let html = '<h1 class="page" style="margin-top:8px">' + esc(name) + '</h1>'
+    + '<div id="director-films">';
+  if (!S.tmdbKey){
+    html += directorProgressHTML(name, local,
+      "Questi sono i film di " + name + " che hai già visto. Per vedere anche quelli che ti mancano serve la tua chiave TMDB gratuita nelle Impostazioni qui sotto in Statistiche.")
+      + '<button class="btn" style="margin-top:14px" data-act="director-settings">Vai alle Impostazioni</button>';
+  } else {
+    html += '<p class="sub">' + local.length + ' film visti · carico la filmografia completa…</p>'
+      + '<div class="loading">Cerco i film diretti da ' + esc(name) + ' su TMDB…</div>';
+    fetchDirectorFilmography(name).then(films => {
+      const box = $("#director-films");
+      if (!box) return;
+      box.innerHTML = directorProgressHTML(name, directorEntries(name, films),
+        "Film da regista su TMDB, in ordine cronologico: corti, documentari e film non ancora usciti esclusi. Tocca un mancante per la scheda, Salva per metterlo in Da vedere.");
+      observePosters(box);
+    }).catch(e => {
+      const box = $("#director-films");
+      if (!box) return;
+      box.innerHTML = directorProgressHTML(name, directorLocalEntries(name),
+        e && e.status === 401
+          ? "Chiave TMDB non valida: controllala nelle Impostazioni in Statistiche. Intanto ecco i film che hai già visto."
+          : "Filmografia non caricata (connessione o TMDB irraggiungibile). Intanto ecco i film che hai già visto.")
+        + '<button class="btn ghost" style="margin-top:14px" data-act="director-retry" data-director="' + esc(name) + '">Riprova</button>';
+      observePosters(box);
+    });
+  }
+  return html + '</div>';
 }
 function listSheet(title, items){
   const rows = items.map(it => {
@@ -2060,6 +2222,34 @@ document.addEventListener("click", ev => {
       S.statsExpand[kind] = !S.statsExpand[kind];
       S.scrollPos[S.tab] = $("#main").scrollTop;
       render();
+      break;
+    }
+    case "director-open": {
+      const name = el.getAttribute("data-director");
+      if (name) openSheet(() => directorSheet(name), name);
+      break;
+    }
+    case "director-retry": {
+      const name = el.getAttribute("data-director");
+      if (name) refreshSheet();
+      break;
+    }
+    case "director-settings": {
+      S.sheetStack = []; paintSheet(); switchTab("statistiche");
+      break;
+    }
+    case "director-film-open": {
+      const tmdbId = el.getAttribute("data-tmdb-id");
+      const known = (key && S.byKey.get(key)) || null;
+      if (known) openDetail(known);
+      else if (tmdbId) openTmdbDetail(tmdbId, "movie");
+      else { const item = S.tmdbItems.get(key) || findItem(key, title, year); if (item) openDetail(item); }
+      break;
+    }
+    case "director-save": {
+      ev.stopPropagation();
+      const item = S.tmdbItems.get(key) || S.byKey.get(key);
+      if (item && !inWatchlist(item)){ toggleWatchlist(item); refreshSheet(); }
       break;
     }
     case "stat-open": {
