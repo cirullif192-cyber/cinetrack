@@ -449,7 +449,7 @@ details.help li{margin:5px 0}
 .loc-globe{height:min(62dvh,540px);min-height:340px;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin-top:14px;position:relative;background:radial-gradient(circle at 50% 42%,#16283f 0,#070d18 55%,#02040a 100%)}
 .loc-globe canvas{display:block;touch-action:none;cursor:grab}
 .loc-globe canvas:active{cursor:grabbing}
-.loc-globe::after{content:"Pizzica per zoomare · Tocca un gruppo per avvicinarti";position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:3;pointer-events:none;white-space:nowrap;background:rgba(4,10,20,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 10px;color:rgba(255,255,255,.82);font-size:11.5px;font-weight:650;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.loc-globe::after{content:"Pizzica per zoomare · Zoom forte = satellite nitido";position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:3;pointer-events:none;white-space:nowrap;background:rgba(4,10,20,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 10px;color:rgba(255,255,255,.82);font-size:11.5px;font-weight:650;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .loc-globe .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;text-align:center;padding:20px}
 .loc-selected{margin-top:12px;background:var(--card);border:1px solid rgba(245,197,24,.55);border-radius:14px;padding:14px 15px}
 .loc-selected .loc-name{font-size:17px}
@@ -461,6 +461,18 @@ details.help li{margin:5px 0}
 .loc-place{font-size:13.5px;color:var(--accent);font-weight:700;margin-top:2px}
 .loc-scene{font-size:14.5px;line-height:1.5;color:#dbe4f0;margin-top:7px}
 .loc-gmaps{display:inline-block;margin-top:9px;color:var(--accent);font-weight:760;text-decoration:none;font-size:14.5px}
+.loc-globe.sat-mode::after{display:none}
+.loc-sat{position:absolute;inset:0;z-index:4;overflow:hidden;background:#0a141f;opacity:0;transition:opacity .45s ease;touch-action:none;cursor:grab}
+.loc-sat.show{opacity:1}
+.loc-sat:active{cursor:grabbing}
+.loc-sat-tiles,.loc-sat-pins{position:absolute;inset:0}
+.loc-sat-tiles img{position:absolute;left:0;top:0;width:256px;height:256px;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.loc-sat-pin{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid rgba(20,16,4,.85);background:#f5c518;color:#141004;font-size:13px;font-weight:850;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 12px rgba(0,0,0,.55);cursor:pointer;padding:0}
+.loc-sat-pin.on{background:#fff;border-color:#f5c518;transform:scale(1.18)}
+.loc-sat-back{position:absolute;left:12px;top:12px;z-index:6;border:1px solid rgba(255,255,255,.22);background:rgba(4,10,20,.72);color:#fff;border-radius:999px;padding:9px 14px;font-size:13.5px;font-weight:760;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
+.loc-sat-hint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:5;pointer-events:none;white-space:nowrap;background:rgba(4,10,20,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 10px;color:rgba(255,255,255,.85);font-size:11.5px;font-weight:650}
+.loc-sat-attr{position:absolute;right:8px;bottom:5px;z-index:5;pointer-events:none;color:rgba(255,255,255,.78);font-size:9.5px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.loc-sat-error{position:absolute;left:50%;top:52px;transform:translateX(-50%);z-index:6;max-width:88%;background:rgba(60,10,10,.85);border:1px solid rgba(255,120,120,.5);color:#ffd9d9;border-radius:12px;padding:9px 12px;font-size:12.5px;font-weight:650;text-align:center;display:none}
 </style>
 </head>
 <body>
@@ -1588,7 +1600,7 @@ function locationsSheetHTML(item){
     + '<div id="loc-globe" class="loc-globe"><div class="loading">Carico il globo…</div></div>'
     + '<div id="loc-selected" class="loc-selected"><div class="loc-name">Tocca un pin sul globo</div>'
     + '<p class="loc-scene">Oppure tocca un luogo nella lista qui sotto: il mondo ruota fino a quel pin.</p></div>'
-    + '<p class="center-note" style="text-align:left">Trascina per ruotare, pizzica per zoomare. Se il globo non carica, usa la lista qui sotto.</p>'
+    + '<p class="center-note" style="text-align:left">Trascina per ruotare, pizzica per zoomare: zoomando forte passi alla vista satellitare nitida, fino a strade ed edifici. Se il globo non carica, usa la lista qui sotto.</p>'
     + '<div class="loc-list">' + locs.map(locationCardHTML).join("") + '</div>';
 }
 let globePromise = null;
@@ -1744,10 +1756,11 @@ function locStopAutoRotate(state){
   if (state.resumeTimer){ clearTimeout(state.resumeTimer); state.resumeTimer = null; }
 }
 function locScheduleAutoRotate(state){
+  if (state.mode === "sat") return;
   if (state.resumeTimer) clearTimeout(state.resumeTimer);
   state.resumeTimer = setTimeout(() => { state.autoTarget = 0.32; }, 4500);
 }
-function locAnimatePointOfView(target, duration){
+function locAnimatePointOfView(target, duration, onDone){
   if (!locGlobe || !locGlobeState) return;
   const state = locGlobeState;
   const box = state.box;
@@ -1772,11 +1785,246 @@ function locAnimatePointOfView(target, duration){
     else {
       state.animation = null;
       locRefreshPoints(true);
-      locScheduleAutoRotate(state);
+      if (onDone) onDone();
+      else locScheduleAutoRotate(state);
     }
   };
   state.animation = requestAnimationFrame(step);
 }
+
+/* Vista satellitare nitida a tile (Esri World Imagery, senza chiave) */
+const LOC_SAT_ALT = 0.125;
+function locSatZoomForAltitude(alt){ return locClamp(15 + Math.log2(0.06 / Math.max(alt, 0.01)), 11, 17); }
+function locAltitudeForSatZoom(z){ return locClamp(0.06 * Math.pow(2, 15 - z), 0.2, 0.65); }
+function locProject(lat, lng, zoom){
+  const scale = 256 * Math.pow(2, zoom);
+  const sin = Math.sin(locClamp(lat, -85.05, 85.05) * Math.PI / 180);
+  return { x: (lng + 180) / 360 * scale, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale };
+}
+function locUnproject(x, y, zoom){
+  const scale = 256 * Math.pow(2, zoom);
+  const lng = x / scale * 360 - 180;
+  const n = Math.PI - 2 * Math.PI * y / scale;
+  const lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return { lat: locClamp(lat, -85.05, 85.05), lng: ((lng + 540) % 360) - 180 };
+}
+function locEnsureSatOverlay(state){
+  if (state.satEl) return state.satEl;
+  const el = document.createElement("div");
+  el.className = "loc-sat";
+  el.innerHTML = '<div class="loc-sat-tiles"></div><div class="loc-sat-pins"></div>'
+    + '<button type="button" class="loc-sat-back">🌍 Torna al globo</button>'
+    + '<div class="loc-sat-error">Immagini satellitari non caricate: controlla la connessione, oppure usa la lista dei luoghi qui sotto.</div>'
+    + '<div class="loc-sat-hint">Satellite nitido · Pizzica per zoomare · Allontana per il globo</div>'
+    + '<div class="loc-sat-attr">Immagini © Esri, Maxar, Earthstar Geographics</div>';
+  state.box.appendChild(el);
+  state.satEl = el;
+  state.satTilesEl = el.querySelector(".loc-sat-tiles");
+  state.satPinsEl = el.querySelector(".loc-sat-pins");
+  state.satErrorEl = el.querySelector(".loc-sat-error");
+  state.satPins = locGlobeLocs.map((loc, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "loc-sat-pin";
+    b.textContent = String(idx + 1);
+    b.setAttribute("aria-label", loc.name);
+    b.addEventListener("click", ev => { ev.stopPropagation(); selectLocation(idx, true); });
+    state.satPinsEl.appendChild(b);
+    return b;
+  });
+  el.querySelector(".loc-sat-back").addEventListener("click", ev => { ev.stopPropagation(); locExitSatellite(); });
+  el.querySelector(".loc-sat-back").addEventListener("pointerdown", ev => ev.stopPropagation());
+
+  const pointers = new Map();
+  let lastPinch = 0, moved = 0, downAt = 0;
+  const cancelSatAnim = () => { if (state.satAnimation){ cancelAnimationFrame(state.satAnimation); state.satAnimation = null; } };
+  el.addEventListener("pointerdown", ev => {
+    cancelSatAnim();
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    moved = 0; downAt = performance.now();
+    if (pointers.size === 2){
+      const pts = [...pointers.values()];
+      lastPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+    try { el.setPointerCapture(ev.pointerId); } catch(e){}
+  });
+  el.addEventListener("pointermove", ev => {
+    if (!pointers.has(ev.pointerId) || !state.sat) return;
+    const prev = pointers.get(ev.pointerId);
+    const dx = ev.clientX - prev.x, dy = ev.clientY - prev.y;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    moved += Math.abs(dx) + Math.abs(dy);
+    const rect = el.getBoundingClientRect();
+    if (pointers.size === 2){
+      const pts = [...pointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2 - rect.left, y: (pts[0].y + pts[1].y) / 2 - rect.top };
+      if (lastPinch > 0 && dist > 0){
+        const newZoom = state.sat.zoom + Math.log2(dist / lastPinch);
+        if (newZoom < 10.45){ pointers.clear(); locExitSatellite(); return; }
+        locSatZoomAround(state, mid, locClamp(newZoom, 10.5, 18.4));
+      }
+      lastPinch = dist;
+    } else if (pointers.size === 1 && (dx || dy)){
+      const c = locProject(state.sat.lat, state.sat.lng, state.sat.zoom);
+      const next = locUnproject(c.x - dx, c.y - dy, state.sat.zoom);
+      state.sat.lat = next.lat; state.sat.lng = next.lng;
+      locRenderSat(state);
+    }
+  });
+  const endPointer = ev => {
+    const wasTap = pointers.size === 1 && moved < 9 && performance.now() - downAt < 350;
+    pointers.delete(ev.pointerId);
+    if (pointers.size < 2) lastPinch = 0;
+    if (wasTap && state.sat && ev.target === el){
+      const rect = el.getBoundingClientRect();
+      const tapX = ev.clientX - rect.left, tapY = ev.clientY - rect.top;
+      let best = -1, bestDist = 30;
+      state.satPinPos.forEach((pos, idx) => {
+        if (!pos) return;
+        const d = Math.hypot(pos.x - tapX, pos.y - tapY);
+        if (d < bestDist){ bestDist = d; best = idx; }
+      });
+      if (best >= 0) selectLocation(best, true);
+    }
+  };
+  el.addEventListener("pointerup", endPointer);
+  el.addEventListener("pointercancel", endPointer);
+  el.addEventListener("wheel", ev => {
+    if (!state.sat) return;
+    ev.preventDefault(); cancelSatAnim();
+    const rect = el.getBoundingClientRect();
+    const newZoom = state.sat.zoom - Math.sign(ev.deltaY) * 0.55;
+    if (newZoom < 10.45){ locExitSatellite(); return; }
+    locSatZoomAround(state, { x: ev.clientX - rect.left, y: ev.clientY - rect.top }, locClamp(newZoom, 10.5, 18.4));
+  }, { passive: false });
+  return el;
+}
+function locSatZoomAround(state, screenPt, newZoom){
+  const w = state.satEl.clientWidth || 360, h = state.satEl.clientHeight || 420;
+  const c = locProject(state.sat.lat, state.sat.lng, state.sat.zoom);
+  const anchorWorld = { x: c.x + (screenPt.x - w / 2), y: c.y + (screenPt.y - h / 2) };
+  const anchor = locUnproject(anchorWorld.x, anchorWorld.y, state.sat.zoom);
+  const a2 = locProject(anchor.lat, anchor.lng, newZoom);
+  const next = locUnproject(a2.x - (screenPt.x - w / 2), a2.y - (screenPt.y - h / 2), newZoom);
+  state.sat = { lat: next.lat, lng: next.lng, zoom: newZoom };
+  locRenderSat(state);
+}
+function locRenderSat(state){
+  if (!state.sat || !state.satEl) return;
+  const w = state.satEl.clientWidth || 360, h = state.satEl.clientHeight || 420;
+  const zoom = state.sat.zoom;
+  const tileZ = locClamp(Math.round(zoom), 3, 18);
+  const factor = Math.pow(2, zoom - tileZ);
+  const tilePx = 256 * factor;
+  const center = locProject(state.sat.lat, state.sat.lng, tileZ);
+  const originX = w / 2 - center.x * factor;
+  const originY = h / 2 - center.y * factor;
+  const x0 = Math.floor(-originX / tilePx), x1 = Math.floor((w - originX) / tilePx);
+  const y0 = Math.floor(-originY / tilePx), y1 = Math.floor((h - originY) / tilePx);
+  const maxTile = Math.pow(2, tileZ);
+  const wanted = new Set();
+  for (let ty = y0; ty <= y1; ty++){
+    if (ty < 0 || ty >= maxTile) continue;
+    for (let tx = x0; tx <= x1; tx++){
+      const wrapX = ((tx % maxTile) + maxTile) % maxTile;
+      const key = tileZ + "/" + tx + "/" + ty;
+      wanted.add(key);
+      let img = state.satTiles.get(key);
+      if (!img){
+        img = document.createElement("img");
+        img.alt = ""; img.draggable = false;
+        img.src = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"
+          + tileZ + "/" + ty + "/" + wrapX;
+        img.onload = () => { state.satLoaded++; if (state.satErrorEl) state.satErrorEl.style.display = "none"; };
+        img.onerror = () => {
+          state.satFailed++;
+          if (state.satLoaded === 0 && state.satFailed >= 6 && state.satErrorEl)
+            state.satErrorEl.style.display = "block";
+        };
+        state.satTiles.set(key, img);
+        state.satTilesEl.appendChild(img);
+      }
+      img.style.width = tilePx + "px"; img.style.height = tilePx + "px";
+      img.style.transform = "translate(" + (originX + tx * tilePx) + "px," + (originY + ty * tilePx) + "px)";
+    }
+  }
+  state.satTiles.forEach((img, key) => {
+    if (!wanted.has(key)){ img.remove(); state.satTiles.delete(key); }
+  });
+  const cFrac = locProject(state.sat.lat, state.sat.lng, zoom);
+  state.satPinPos = locGlobeLocs.map((loc, idx) => {
+    const p = locProject(loc.lat, loc.lng, zoom);
+    let dx = p.x - cFrac.x;
+    const world = 256 * Math.pow(2, zoom);
+    if (dx > world / 2) dx -= world;
+    if (dx < -world / 2) dx += world;
+    const x = w / 2 + dx, y = h / 2 + (p.y - cFrac.y);
+    const pin = state.satPins[idx];
+    if (pin){
+      const visible = x > -40 && x < w + 40 && y > -40 && y < h + 40;
+      pin.style.display = visible ? "flex" : "none";
+      pin.style.transform = "translate(" + x + "px," + y + "px)";
+      pin.classList.toggle("on", idx === locSelectedIdx);
+    }
+    return { x, y };
+  });
+}
+function locAnimateSatTo(lat, lng, zoom, duration){
+  const state = locGlobeState;
+  if (!state || !state.sat) return;
+  if (state.satAnimation) cancelAnimationFrame(state.satAnimation);
+  const from = { ...state.sat };
+  const lngDelta = ((lng - from.lng + 540) % 360) - 180;
+  const started = performance.now();
+  const step = now => {
+    if (!document.body.contains(state.box) || locGlobeState !== state || state.mode !== "sat") return;
+    const t = locClamp((now - started) / duration, 0, 1);
+    const e = 1 - Math.pow(1 - t, 3);
+    state.sat = {
+      lat: from.lat + (lat - from.lat) * e,
+      lng: from.lng + lngDelta * e,
+      zoom: from.zoom + (zoom - from.zoom) * e
+    };
+    locRenderSat(state);
+    if (t < 1) state.satAnimation = requestAnimationFrame(step);
+    else state.satAnimation = null;
+  };
+  state.satAnimation = requestAnimationFrame(step);
+}
+function locEnterSatellite(lat, lng, zoom){
+  const state = locGlobeState;
+  if (!state || state.mode === "sat") return;
+  locStopAutoRotate(state);
+  state.mode = "sat";
+  state.sat = { lat, lng, zoom: locClamp(zoom, 10.5, 18.4) };
+  state.satLoaded = state.satLoaded || 0;
+  state.satFailed = 0;
+  const el = locEnsureSatOverlay(state);
+  state.box.classList.add("sat-mode");
+  locRenderSat(state);
+  requestAnimationFrame(() => el.classList.add("show"));
+}
+function locExitSatellite(){
+  const state = locGlobeState;
+  if (!state || state.mode !== "sat") return;
+  const center = { ...state.sat };
+  state.mode = "globe";
+  state.satCooldown = performance.now() + 1400;
+  if (state.satAnimation){ cancelAnimationFrame(state.satAnimation); state.satAnimation = null; }
+  if (state.satEl){
+    state.satEl.classList.remove("show");
+    const el = state.satEl;
+    setTimeout(() => { if (state.mode !== "sat") state.box.classList.remove("sat-mode"); }, 470);
+  }
+  if (locGlobe){
+    locAnimatePointOfView({
+      lat: center.lat, lng: center.lng,
+      altitude: locAltitudeForSatZoom(center.zoom)
+    }, 850);
+  }
+}
+
 function selectLocation(idx, moveGlobe){
   const loc = locGlobeLocs[idx];
   if (!loc) return;
@@ -1792,17 +2040,18 @@ function selectLocation(idx, moveGlobe){
   document.querySelectorAll(".loc-card").forEach((c, i) => c.classList.toggle("on", i === idx));
   if (locGlobe && locGlobeState){
     locRefreshPoints(true);
-    if (moveGlobe){
-      const nearest = Math.min(...locGlobeLocs
-        .filter((other, otherIdx) => otherIdx !== idx)
-        .map(other => locAngularDistance(loc, other)), 90);
-      const separationAltitude = locClamp(nearest * 0.58, 0.065, 0.72);
+    if (moveGlobe && locGlobeState.mode === "sat"){
+      locAnimateSatTo(loc.lat, loc.lng, Math.max(locGlobeState.sat.zoom, 16), 800);
+      locRenderSat(locGlobeState);
+    } else if (moveGlobe){
       const currentAltitude = locGlobe.pointOfView().altitude;
       locAnimatePointOfView({
         lat: loc.lat,
         lng: loc.lng,
-        altitude: Math.min(currentAltitude, separationAltitude)
-      }, 1050);
+        altitude: Math.min(currentAltitude, 0.075)
+      }, 1050, () => locEnterSatellite(loc.lat, loc.lng, 16));
+    } else if (locGlobeState.mode === "sat"){
+      locRenderSat(locGlobeState);
     }
   }
 }
@@ -1841,7 +2090,17 @@ function initLocationsGlobe(item){
       autoSpeed: 0,
       autoTarget: 0,
       lastAltitudeCheck: 0,
-      resizeQueued: false
+      resizeQueued: false,
+      mode: "globe",
+      sat: null,
+      satEl: null,
+      satTiles: new Map(),
+      satPins: [],
+      satPinPos: [],
+      satAnimation: null,
+      satCooldown: 0,
+      satLoaded: 0,
+      satFailed: 0
     };
     locGlobeState = state;
     const globe = Globe()(box)
@@ -1859,11 +2118,14 @@ function initLocationsGlobe(item){
       .onPointClick(point => {
         if (point.cluster){
           const currentAltitude = globe.pointOfView().altitude;
+          const targetAltitude = locClamp(currentAltitude * 0.3, 0.06, 0.82);
           locAnimatePointOfView({
             lat: point.lat,
             lng: point.lng,
-            altitude: locClamp(currentAltitude * 0.3, 0.06, 0.82)
-          }, 980);
+            altitude: targetAltitude
+          }, 980, targetAltitude <= LOC_SAT_ALT
+            ? () => locEnterSatellite(point.lat, point.lng, locSatZoomForAltitude(targetAltitude))
+            : null);
         } else {
           selectLocation(point.idx, true);
         }
@@ -1917,12 +2179,16 @@ function initLocationsGlobe(item){
         if (Math.abs(state.autoSpeed) < 0.001 && state.autoTarget === 0) state.autoSpeed = 0;
         controls.autoRotateSpeed = state.autoSpeed;
       }
-      if (!state.animation && now - state.lastAltitudeCheck > 110){
+      if (state.mode === "globe" && !state.animation && now - state.lastAltitudeCheck > 110){
         state.lastAltitudeCheck = now;
         const altitude = globe.pointOfView().altitude;
         if (Math.abs(altitude - state.altitude) > 0.004){
           state.altitude = altitude;
           locRefreshPoints(false);
+        }
+        if (altitude <= LOC_SAT_ALT && now > state.satCooldown){
+          const pov = globe.pointOfView();
+          locEnterSatellite(pov.lat, pov.lng, locSatZoomForAltitude(altitude));
         }
       }
       state.frame = requestAnimationFrame(frameLoop);
@@ -1935,8 +2201,10 @@ function initLocationsGlobe(item){
       state.resizeQueued = true;
       requestAnimationFrame(() => {
         state.resizeQueued = false;
-        if (document.body.contains(box))
+        if (document.body.contains(box)){
           globe.width(box.clientWidth || w).height(box.clientHeight || h);
+          if (state.mode === "sat") locRenderSat(state);
+        }
       });
     };
     window.addEventListener("resize", onResize);
@@ -1945,6 +2213,7 @@ function initLocationsGlobe(item){
         clearInterval(cleanup);
         window.removeEventListener("resize", onResize);
         if (state.animation) cancelAnimationFrame(state.animation);
+        if (state.satAnimation) cancelAnimationFrame(state.satAnimation);
         if (state.frame) cancelAnimationFrame(state.frame);
         if (state.resumeTimer) clearTimeout(state.resumeTimer);
         if (locGlobe === globe) locGlobe = null;
