@@ -2,7 +2,7 @@
    - index.html e navigazioni: network-first (la nuova versione arriva subito)
    - icone e manifest: cache-first
    - MAI cachare api.github.com, JustWatch, iTunes o dati personali */
-const VERSION = "cinetrack-v28";
+const VERSION = "cinetrack-v29";
 const STATIC_CACHE = VERSION + "-static";
 const STATIC_ASSETS = ["manifest.json", "icon-192.png", "icon-512.png"];
 
@@ -47,6 +47,20 @@ self.addEventListener("fetch", event => {
           return res;
         })
         .catch(() => caches.match("index.html").then(hit => hit || caches.match(req)))
+    );
+    return;
+  }
+
+  if (url.pathname.endsWith("/luoghi.json") || url.pathname.endsWith("luoghi.json")) {
+    // Dataset luoghi pubblico: network-first, cache come riserva offline.
+    event.respondWith(
+      fetch(req, { cache: "no-cache" })
+        .then(res => {
+          const copy = res.clone();
+          caches.open(STATIC_CACHE).then(cache => cache.put("luoghi.json", copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match("luoghi.json"))
     );
     return;
   }
