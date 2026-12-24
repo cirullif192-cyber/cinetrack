@@ -446,10 +446,15 @@ details.help li{margin:5px 0}
 }
 
 .loc-open-btn{width:100%;min-height:54px;font-size:16px}
-.loc-map{height:min(58dvh,520px);min-height:320px;border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);margin-top:14px;z-index:0}
-.loc-map .leaflet-container{height:100%;width:100%;background:#0b0e14;font:inherit}
+.loc-globe{height:min(62dvh,540px);min-height:340px;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin-top:14px;position:relative;background:radial-gradient(circle at 50% 42%,#16283f 0,#070d18 55%,#02040a 100%)}
+.loc-globe canvas{display:block;touch-action:none}
+.loc-globe .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;text-align:center;padding:20px}
+.loc-selected{margin-top:12px;background:var(--card);border:1px solid rgba(245,197,24,.55);border-radius:14px;padding:14px 15px}
+.loc-selected .loc-name{font-size:17px}
 .loc-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.loc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px}
+.loc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.loc-card:active{transform:scale(.995)}
+.loc-card.on{border-color:rgba(245,197,24,.75);box-shadow:0 0 0 1px rgba(245,197,24,.35) inset}
 .loc-name{font-size:16px;font-weight:780;line-height:1.3}
 .loc-place{font-size:13.5px;color:var(--accent);font-weight:700;margin-top:2px}
 .loc-scene{font-size:14.5px;line-height:1.5;color:#dbe4f0;margin-top:7px}
@@ -1563,13 +1568,13 @@ function locationsSectionHTML(item){
   const locs = filmingLocationsFor(item);
   if (!locs) return "";
   return '<h2 class="section-title">Luoghi delle riprese</h2>'
-    + '<button class="btn ghost loc-open-btn" data-act="locations-open">🗺️ Apri la mappa · ' + locs.length + ' luoghi</button>'
-    + '<p class="center-note" style="text-align:left">Tocca un pin sulla mappa per vedere il luogo reale e la scena girata lì.</p>';
+    + '<button class="btn ghost loc-open-btn" data-act="locations-open">🌍 Apri il globo · ' + locs.length + ' luoghi</button>'
+    + '<p class="center-note" style="text-align:left">Ruota il mondo con le dita e tocca un pin per vedere il luogo reale e la scena girata lì.</p>';
 }
 function locationCardHTML(loc, idx){
   const gmaps = "https://www.google.com/maps/search/?api=1&query=" + loc.lat + "," + loc.lng;
-  return '<div class="loc-card" id="loc-card-' + idx + '">'
-    + '<div class="loc-name">' + (idx + 1) + '. ' + esc(loc.name) + '</div>'
+  return '<div class="loc-card" id="loc-card-' + idx + '" role="button" tabindex="0" data-act="location-select" data-idx="' + idx + '">'
+    + '<div class="loc-name">📍 ' + (idx + 1) + '. ' + esc(loc.name) + '</div>'
     + '<div class="loc-place">' + esc(loc.place) + '</div>'
     + '<p class="loc-scene">' + esc(loc.scene) + '</p>'
     + '<a class="loc-gmaps" href="' + gmaps + '" target="_blank" rel="noopener noreferrer">Apri in Google Maps ›</a></div>';
@@ -1578,57 +1583,151 @@ function locationsSheetHTML(item){
   const locs = filmingLocationsFor(item) || [];
   return '<h1 class="page" style="margin-top:8px">Luoghi delle riprese</h1>'
     + '<p class="sub">' + esc(item.title) + (item.year ? " (" + item.year + ")" : "") + ' · ' + locs.length + ' luoghi principali</p>'
-    + '<div id="loc-map" class="loc-map"><div class="loading">Carico la mappa…</div></div>'
-    + '<p class="center-note" style="text-align:left">Pizzica per zoomare, tocca un pin per i dettagli. Se la mappa non carica, usa la lista qui sotto.</p>'
+    + '<div id="loc-globe" class="loc-globe"><div class="loading">Carico il globo…</div></div>'
+    + '<div id="loc-selected" class="loc-selected"><div class="loc-name">Tocca un pin sul globo</div>'
+    + '<p class="loc-scene">Oppure tocca un luogo nella lista qui sotto: il mondo ruota fino a quel pin.</p></div>'
+    + '<p class="center-note" style="text-align:left">Trascina per ruotare, pizzica per zoomare. Se il globo non carica, usa la lista qui sotto.</p>'
     + '<div class="loc-list">' + locs.map(locationCardHTML).join("") + '</div>';
 }
-let leafletPromise = null;
-function loadLeaflet(){
-  if (window.L) return Promise.resolve(window.L);
-  if (leafletPromise) return leafletPromise;
-  leafletPromise = new Promise((resolve, reject) => {
-    const css = document.createElement("link");
-    css.rel = "stylesheet";
-    css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-    document.head.appendChild(css);
-    const js = document.createElement("script");
-    js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-    js.onload = () => resolve(window.L);
-    js.onerror = () => { leafletPromise = null; reject(new Error("leaflet")); };
-    document.head.appendChild(js);
+let globePromise = null;
+let locGlobe = null;
+let locGlobeLocs = [];
+let locSelectedIdx = -1;
+function loadGlobeLib(){
+  if (window.Globe) return Promise.resolve(window.Globe);
+  if (globePromise) return globePromise;
+  const cdns = [
+    "https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js",
+    "https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"
+  ];
+  globePromise = new Promise((resolve, reject) => {
+    let i = 0;
+    const tryNext = () => {
+      if (i >= cdns.length){ globePromise = null; reject(new Error("globe-cdn")); return; }
+      const js = document.createElement("script");
+      js.src = cdns[i++];
+      js.onload = () => window.Globe ? resolve(window.Globe) : tryNext();
+      js.onerror = tryNext;
+      document.head.appendChild(js);
+    };
+    tryNext();
   });
-  return leafletPromise;
+  return globePromise;
 }
-function initLocationsMap(item){
+function pickEarthTexture(){
+  const urls = [
+    "https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg",
+    "https://unpkg.com/three-globe/example/img/earth-day.jpg"
+  ];
+  return new Promise(resolve => {
+    let i = 0;
+    const tryNext = () => {
+      if (i >= urls.length){ resolve(null); return; }
+      const url = urls[i++];
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(url);
+      img.onerror = tryNext;
+      img.src = url;
+    };
+    tryNext();
+  });
+}
+function selectLocation(idx, moveGlobe){
+  const loc = locGlobeLocs[idx];
+  if (!loc) return;
+  locSelectedIdx = idx;
+  const box = document.getElementById("loc-selected");
+  if (box){
+    const gmaps = "https://www.google.com/maps/search/?api=1&query=" + loc.lat + "," + loc.lng;
+    box.innerHTML = '<div class="loc-name">📍 ' + esc(loc.name) + '</div>'
+      + '<div class="loc-place">' + esc(loc.place) + '</div>'
+      + '<p class="loc-scene">' + esc(loc.scene) + '</p>'
+      + '<a class="loc-gmaps" href="' + gmaps + '" target="_blank" rel="noopener noreferrer">Apri in Google Maps ›</a>';
+  }
+  document.querySelectorAll(".loc-card").forEach((c, i) => c.classList.toggle("on", i === idx));
+  if (locGlobe){
+    locGlobe
+      .pointColor(d => d.idx === idx ? "#ffffff" : "#f5c518")
+      .pointRadius(d => d.idx === idx ? 0.85 : 0.5)
+      .ringColor(d => d.idx === idx ? () => "rgba(255,255,255,.9)" : () => "rgba(245,197,24,.75)");
+    if (moveGlobe) locGlobe.pointOfView({ lat: loc.lat, lng: loc.lng, altitude: 1.35 }, 1000);
+  }
+}
+function initLocationsGlobe(item){
   const locs = filmingLocationsFor(item) || [];
-  const box = document.getElementById("loc-map");
+  const box = document.getElementById("loc-globe");
   if (!box || !locs.length) return;
-  loadLeaflet().then(L => {
+  locGlobeLocs = locs;
+  locSelectedIdx = -1;
+  locGlobe = null;
+  const fail = () => {
+    if (document.body.contains(box))
+      box.innerHTML = '<div class="loading">Globo non caricato.<br>Controlla la connessione: intanto usa la lista dei luoghi qui sotto, con i link a Google Maps.</div>';
+  };
+  let webglOk = false;
+  try {
+    const c = document.createElement("canvas");
+    webglOk = !!(window.WebGLRenderingContext && (c.getContext("webgl") || c.getContext("experimental-webgl")));
+  } catch(e){ webglOk = false; }
+  if (!webglOk){ fail(); return; }
+  Promise.all([loadGlobeLib(), pickEarthTexture()]).then(([Globe, texture]) => {
     if (!document.body.contains(box)) return;
     box.innerHTML = "";
-    const map = L.map(box, { scrollWheelZoom: true, attributionControl: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: "© OpenStreetMap"
-    }).addTo(map);
-    const bounds = [];
-    locs.forEach((loc, idx) => {
-      const marker = L.marker([loc.lat, loc.lng]).addTo(map);
-      const gmaps = "https://www.google.com/maps/search/?api=1&query=" + loc.lat + "," + loc.lng;
-      marker.bindPopup("<b>" + esc(loc.name) + "</b><br>" + esc(loc.place) + "<br>" + esc(loc.scene)
-        + '<br><a href="' + gmaps + '" target="_blank" rel="noopener noreferrer">Apri in Google Maps</a>');
-      marker.on("click", () => {
-        const card = document.getElementById("loc-card-" + idx);
-        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-      bounds.push([loc.lat, loc.lng]);
-    });
-    if (bounds.length === 1) map.setView(bounds[0], 10);
-    else map.fitBounds(bounds, { padding: [28, 28] });
-    setTimeout(() => map.invalidateSize(), 250);
-  }).catch(() => {
-    box.innerHTML = '<div class="empty"><b>Mappa non caricata</b>Controlla la connessione: intanto puoi usare la lista dei luoghi qui sotto, con i link a Google Maps.</div>';
-  });
+    const w = box.clientWidth || 360;
+    const h = box.clientHeight || 420;
+    const points = locs.map((loc, idx) => ({ lat: loc.lat, lng: loc.lng, idx }));
+    const globe = Globe()(box)
+      .width(w).height(h)
+      .backgroundColor("rgba(0,0,0,0)")
+      .showAtmosphere(true)
+      .atmosphereColor("#7ab8ff")
+      .atmosphereAltitude(0.18)
+      .pointsData(points)
+      .pointLat("lat").pointLng("lng")
+      .pointAltitude(0.02)
+      .pointRadius(0.5)
+      .pointColor(() => "#f5c518")
+      .pointsMerge(false)
+      .onPointClick(p => selectLocation(p.idx, true))
+      .ringsData(points)
+      .ringLat("lat").ringLng("lng")
+      .ringAltitude(0.015)
+      .ringColor(() => () => "rgba(245,197,24,.75)")
+      .ringMaxRadius(3.2)
+      .ringPropagationSpeed(1.6)
+      .ringRepeatPeriod(1400);
+    if (texture) globe.globeImageUrl(texture);
+    globe.bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png");
+    const controls = globe.controls();
+    if (controls){
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.12;
+      controls.rotateSpeed = 0.65;
+      controls.minDistance = 130;
+      controls.maxDistance = 520;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.55;
+    }
+    box.addEventListener("pointerdown", () => { if (controls) controls.autoRotate = false; }, { passive: true });
+    const lat0 = locs.reduce((a, l) => a + l.lat, 0) / locs.length;
+    const lng0 = locs[0].lng;
+    globe.pointOfView({ lat: lat0, lng: lng0, altitude: 2.15 }, 0);
+    locGlobe = globe;
+    const onResize = () => {
+      if (!document.body.contains(box)){ window.removeEventListener("resize", onResize); return; }
+      globe.width(box.clientWidth || w).height(box.clientHeight || h);
+    };
+    window.addEventListener("resize", onResize);
+    const cleanup = setInterval(() => {
+      if (!document.body.contains(box)){
+        clearInterval(cleanup);
+        window.removeEventListener("resize", onResize);
+        if (locGlobe === globe) locGlobe = null;
+        try { if (globe._destructor) globe._destructor(); } catch(e){}
+      }
+    }, 1500);
+  }).catch(fail);
 }
 
 function detailHTML(item){
@@ -2184,7 +2283,15 @@ document.addEventListener("click", ev => {
       if (entry) openSheet(() => listSheet(entry.title, entry.items), entry.title);
       break;
     }
-    case "locations-open": { const item = currentDetailItem(); if (item){ openSheet(() => locationsSheetHTML(item), "Luoghi delle riprese"); setTimeout(() => initLocationsMap(item), 60); } break; }
+    case "locations-open": { const item = currentDetailItem(); if (item){ openSheet(() => locationsSheetHTML(item), "Luoghi delle riprese"); setTimeout(() => initLocationsGlobe(item), 60); } break; }
+    case "location-select": {
+      if (ev.target.closest("a")) break;
+      const idx = +el.getAttribute("data-idx");
+      selectLocation(idx, true);
+      const globeBox = document.getElementById("loc-globe");
+      if (globeBox) globeBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      break;
+    }
     case "detail-wl": { const item = currentDetailItem(); if (item){ toggleWatchlist(item); refreshSheet(); } break; }
     case "detail-seen": { const item = currentDetailItem(); if (item){ markSeen(item); refreshSheet(); } break; }
     case "detail-similar-scroll": {
