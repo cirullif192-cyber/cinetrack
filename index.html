@@ -334,6 +334,13 @@ h1.page{min-height:34px;font-size:30px;font-weight:800;letter-spacing:-.01em;lin
 .detail-hero h2{font-size:27px;font-weight:850;line-height:1.16;margin-top:18px}
 .detail-meta{color:#c6cfdd;font-size:15px;line-height:1.55;margin-top:9px}
 .detail-meta .imdb{color:var(--accent);font-weight:850}
+.director-link{
+  display:inline-flex;align-items:center;min-height:36px;padding:5px 3px;margin:-5px 0;
+  color:inherit;font:inherit;font-weight:700;line-height:1.25;text-align:center;
+  text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px;
+  border-radius:6px;vertical-align:middle;overflow-wrap:anywhere;
+}
+.director-link:active{color:var(--accent);background:rgba(245,197,24,.12)}
 .genre-chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:13px}
 .desc{font-size:16px;line-height:1.6;color:#e2e8f2;margin-top:18px}
 .blurb{font-size:15px;line-height:1.55;color:var(--accent);font-weight:650;margin-top:12px;text-align:center}
@@ -1501,7 +1508,9 @@ function directorEntries(name, films){
     usedKeys.add(item.key);
     entries.push({ item, seen: true, tmdbId: item.tmdbId || null });
   });
-  entries.sort((a, b) => (a.item.year || 9999) - (b.item.year || 9999)
+  // Prima i visti, poi quelli da vedere/mancanti; dentro ogni gruppo ordine cronologico.
+  entries.sort((a, b) => (a.seen === b.seen ? 0 : a.seen ? -1 : 1)
+    || (a.item.year || 9999) - (b.item.year || 9999)
     || String(a.item.title).localeCompare(String(b.item.title), "it"));
   return entries;
 }
@@ -1520,7 +1529,7 @@ function directorSheet(name){
       const box = $("#director-films");
       if (!box) return;
       box.innerHTML = directorProgressHTML(name, directorEntries(name, films),
-        "Film da regista su TMDB, in ordine cronologico: corti, documentari e film non ancora usciti esclusi. Tocca un mancante per la scheda, Salva per metterlo in Da vedere.");
+        "Film da regista su TMDB: prima i visti, poi quelli da vedere, in ordine cronologico. Corti, documentari e film non ancora usciti esclusi. Tocca un film per la scheda, Salva per metterlo in Da vedere.");
       observePosters(box);
     }).catch(e => {
       const box = $("#director-films");
@@ -1691,12 +1700,20 @@ function detailHTML(item){
     if (item.episodes) metaBits.push(item.episodes + " episodi");
     if (item.episodeRuntimeMin) metaBits.push("~" + item.episodeRuntimeMin + " min a episodio");
   } else if (item.durationMin) metaBits.push(fmtDur(item.durationMin));
-  if (item.director) metaBits.push("di " + item.director);
+  const directorNamesList = (!isShow && item.director) ? directorNames(item) : [];
+  if (item.director && isShow) metaBits.push("di " + item.director);
+  const directorHTML = directorNamesList.length
+    ? 'di ' + directorNamesList.map(name => '<button type="button" class="director-link" data-act="director-open" data-director="' + esc(name) + '" aria-label="Apri i film di ' + esc(name) + '">' + esc(name) + '</button>').join(", ")
+    : "";
+  const metaHTMLParts = [];
+  if (num(item.rating) != null) metaHTMLParts.push('<span class="imdb">★ ' + fmtRating(item.rating) + ' ' + esc(item.ratingSource || "IMDb") + '</span>');
+  if (metaBits.length) metaHTMLParts.push(esc(metaBits.join(" · ")));
+  if (directorHTML) metaHTMLParts.push(directorHTML);
   let html = '<div class="detail-hero">'
     + (cachedPoster ? '<img class="detail-backdrop" alt="" src="' + esc(cachedPoster) + '">' : "")
     + '<div class="detail-hero-in">' + posterHTML(item, false)
     + '<h2>' + esc(item.title) + '</h2>'
-    + '<div class="detail-meta">' + (num(item.rating) != null ? '<span class="imdb">★ ' + fmtRating(item.rating) + ' ' + esc(item.ratingSource || "IMDb") + '</span>' + (metaBits.length ? " · " : "") : "") + esc(metaBits.join(" · ")) + '</div>'
+    + '<div class="detail-meta">' + metaHTMLParts.join(" · ") + '</div>'
     + ((item.genres || []).length ? '<div class="genre-chips">' + item.genres.map(g => '<span class="pchip">' + esc(g) + '</span>').join("") + '</div>' : "")
     + (item.blurb ? '<div class="blurb">' + esc(item.blurb) + '</div>' : "")
     + '</div></div>';
