@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="Cinetrack">
 <meta name="theme-color" content="#0b0e14">
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://images.justwatch.com">
+<link rel="preconnect" href="https://image.tmdb.org">
+<link rel="preconnect" href="https://api.github.com">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>Cinetrack</title>
@@ -167,7 +170,7 @@ h1.page{min-height:34px;font-size:30px;font-weight:800;letter-spacing:-.01em;lin
 .badge.mine{left:auto;right:7px;color:#fff}
 .badge.mine b{color:var(--accent)}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 11px;margin-top:16px}
-.tile{min-width:0;text-align:center}
+.tile{min-width:0;text-align:center;content-visibility:auto;contain-intrinsic-size:auto 210px}
 .tile .t-title{
   font-size:13px;font-weight:650;line-height:1.25;margin-top:8px;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;
@@ -249,7 +252,7 @@ h1.page{min-height:34px;font-size:30px;font-weight:800;letter-spacing:-.01em;lin
 .row{
   display:flex;align-items:center;gap:13px;width:100%;text-align:left;
   background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px;
-  min-height:76px;
+  min-height:76px;content-visibility:auto;contain-intrinsic-size:auto 76px;
 }
 .row .poster{flex:0 0 44px;width:44px;border-radius:8px}
 .row .poster .ptitle{font-size:8.5px;padding:4px}
@@ -563,15 +566,9 @@ async function ghFile(file){
 async function gh(method, body){
   if (method === "GET"){
     // Raw: la Contents API classica non restituisce il contenuto sopra 1 MB.
-    const [rawR, treeR] = await Promise.all([
-      fetch(ghUrl(), { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github.raw+json" } }),
-      fetch("https://api.github.com/repos/" + encodeURIComponent(S.owner) + "/" + encodeURIComponent(S.repo) + "/git/trees/main?recursive=1",
-        { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github+json" } })
-    ]);
+    const rawR = await fetch(ghUrl(), { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github.raw+json" } });
     if (!rawR.ok){ const err = new Error("GitHub " + rawR.status); err.status = rawR.status; throw err; }
-    let sha = null;
-    try { const tree = await treeR.json(); const entry = (tree.tree || []).find(e => e.path === "data.json"); sha = entry && entry.sha; } catch(e){}
-    return { sha, content: await rawR.text(), raw: true };
+    return { sha: null, content: await rawR.text(), raw: true };
   }
   const r = await fetch(ghUrl(), {
     method,
@@ -647,6 +644,17 @@ function rebuildIndex(){
   add(S.data.seriesCatalog || [], S.seriesCatalogKeys);
 }
 
+function persistDataSnapshot(){
+  try { lsSet("ct_data_snapshot", JSON.stringify({ owner:S.owner, repo:S.repo, sha:S.sha, ts:Date.now(), data:S.data })); } catch(e){}
+}
+function loadDataSnapshot(){
+  const snap = lsJSON("ct_data_snapshot", null);
+  if (!snap || snap.owner !== S.owner || snap.repo !== S.repo || !snap.data || validateData(snap.data)) return false;
+  S.data = migrateData(snap.data); S.sha = snap.sha || null; rebuildIndex();
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); render(); markSplashReady();
+  return true;
+}
+
 /* ---------------- Salvataggio (preserva tutto data.json) ---------------- */
 let saveBusy = false, saveDirty = false;
 async function saveData(silent){
@@ -656,9 +664,17 @@ async function saveData(silent){
   while (saveDirty){
     saveDirty = false;
     try {
+      if (!S.sha){
+        const treeR = await fetch("https://api.github.com/repos/" + encodeURIComponent(S.owner) + "/" + encodeURIComponent(S.repo) + "/git/trees/main?recursive=1",
+          { headers: { "Authorization": "Bearer " + S.token, "Accept": "application/vnd.github+json" } });
+        const tree = await treeR.json();
+        const entry = (tree.tree || []).find(e => e.path === "data.json");
+        S.sha = entry && entry.sha;
+      }
       const payload = { message: "Cinetrack: aggiornamento dati personali", content: utf8ToB64(JSON.stringify(S.data)), sha: S.sha };
       const j = await gh("PUT", payload);
       S.sha = j.content && j.content.sha;
+      persistDataSnapshot();
       if (!silent) toast("Salvato nel tuo repo privato");
     } catch(e){
       if (e.status === 409 || e.status === 422){
@@ -678,8 +694,8 @@ function jwQuery(fields){
   const inner = "content(country:IT,language:it){" + fields + "}";
   return "query($path:String!){urlV2(fullPath:$path){node{... on Movie{" + inner + "} ... on Show{" + inner + "}}}}";
 }
-const JW_FULL    = jwQuery("posterUrl(profile:S718,format:JPG) credits{role name characterName personId} clips{sourceUrl name type}");
-const JW_POSTER  = jwQuery("posterUrl(profile:S718,format:JPG)");
+const JW_FULL    = jwQuery("posterUrl(profile:S592,format:JPG) credits{role name characterName personId} clips{sourceUrl name type}");
+const JW_POSTER  = jwQuery("posterUrl(profile:S592,format:JPG)");
 const JW_CREDITS = jwQuery("credits{role name characterName personId}");
 const JW_CLIPS   = jwQuery("clips{sourceUrl name type}");
 async function jwFetch(path, query){
@@ -696,7 +712,7 @@ async function jwFetch(path, query){
 }
 function normalizePoster(p){
   if (!p) return null;
-  let u = String(p).replace("{profile}", "s718").replace("{format}", "jpg");
+  let u = String(p).replace("{profile}", "s592").replace("{format}", "jpg");
   if (/^https?:\/\//.test(u)) return u;
   if (u[0] !== "/") u = "/" + u;
   return "https://images.justwatch.com" + u;
@@ -714,7 +730,7 @@ async function itunesPoster(item){
     const match = results.find(x => x.releaseDate && +String(x.releaseDate).slice(0, 4) === +item.year);
     if (match) pick = match;
   }
-  return pick.artworkUrl100.replace("100x100", "600x900");
+  return pick.artworkUrl100.replace("100x100", "592x888");
 }
 const posterFailedSession = new Set();
 async function resolvePoster(item){
@@ -733,6 +749,13 @@ async function resolvePoster(item){
   return url;
 }
 function posterKey(item){ return item.key || ("custom:" + norm(item.title) + "|" + (item.year || "")); }
+function posterUrlFor(url, size){
+  if (!url) return url;
+  const u = String(url);
+  if (u.includes("images.justwatch.com")) return u.replace(/\/s(?:166|276|592|718)\//, "/s" + size + "/");
+  if (u.includes("image.tmdb.org/t/p/")) return u.replace(/\/t\/p\/(?:w92|w154|w185|w342|w500|original)\//, "/t/p/" + (size <= 166 ? "w185" : size <= 276 ? "w342" : "w500") + "/");
+  return u.replace(/\d+x\d+(?=(?:bb)?\.(?:jpg|jpeg|png|webp)(?:\?|$))/i, size + "x" + Math.round(size * 1.5));
+}
 
 /* Coda locandine: max 6 richieste parallele, caricamento pigro */
 const posterQueue = []; let posterActive = 0;
@@ -749,7 +772,7 @@ const posterObserver = ("IntersectionObserver" in window) ? new IntersectionObse
     posterObserver.unobserve(en.target);
     queuePosterEl(en.target);
   });
-}, { rootMargin: "420px 0px" }) : null;
+}, { rootMargin: "700px 0px" }) : null;
 function queuePosterEl(el){
   const pkey = el.getAttribute("data-pkey");
   const item = S.posterRegistry.get(pkey);
@@ -760,12 +783,12 @@ function queuePosterEl(el){
       const img = document.createElement("img");
       img.alt = ""; img.loading = "lazy"; img.decoding = "async";
       img.setAttribute("data-poster-img", pkey);
-      img.src = url;
+      img.src = posterUrlFor(url, +(el.getAttribute("data-size") || 276));
       el.appendChild(img);
       const bd = el.closest(".detail-hero");
       if (bd && !bd.querySelector(".detail-backdrop")){
         const b = document.createElement("img");
-        b.className = "detail-backdrop"; b.alt = ""; b.src = url;
+        b.className = "detail-backdrop"; b.alt = ""; b.src = posterUrlFor(url, 276);
         bd.insertBefore(b, bd.firstChild);
       }
     }
@@ -806,7 +829,7 @@ function refreshPosterEls(pkey, url){
   document.querySelectorAll('.poster[data-pkey="' + CSS.escape(pkey) + '"]').forEach(el => {
     if (el.querySelector("img")) return;
     const img = document.createElement("img");
-    img.alt = ""; img.loading = "lazy"; img.setAttribute("data-poster-img", pkey); img.src = url;
+    img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.setAttribute("data-poster-img", pkey); img.src = posterUrlFor(url, +(el.getAttribute("data-size") || 276));
     el.appendChild(img);
   });
 }
@@ -852,8 +875,8 @@ function faceSrcs(person){
   if (!person.personId) return [];
   const s = slug(person.name);
   return [
-    "https://images.justwatch.com/profile/" + person.personId + "/s332/" + s + ".webp",
-    "https://images.justwatch.com/profile/" + person.personId + "/s332/" + s + ".jpg",
+    "https://images.justwatch.com/profile/" + person.personId + "/s166/" + s + ".webp",
+    "https://images.justwatch.com/profile/" + person.personId + "/s166/" + s + ".jpg",
     "https://images.justwatch.com/profile/" + person.personId + "/s718/" + s + ".webp",
     "https://images.justwatch.com/profile/" + person.personId + "/s718/" + s + ".jpg"
   ];
@@ -865,16 +888,16 @@ function initials(name){
 /* ============================================================
    Componenti
    ============================================================ */
-function posterHTML(item, badge){
+function posterHTML(item, badge, size){
   const pkey = posterKey(item);
   S.posterRegistry.set(pkey, item);
   const cached = item.poster || S.posters[pkey];
   const mine = item.key && S.data.ratings[item.key];
-  return '<div class="poster" data-pkey="' + esc(pkey) + '">'
+  return '<div class="poster" data-pkey="' + esc(pkey) + '" data-size="' + (size || 276) + '">'
     + (badge && num(item.rating) != null ? '<span class="badge">★ ' + fmtRating(item.rating) + '</span>' : "")
     + (badge && mine ? '<span class="badge mine">★ <b>' + mine + '</b></span>' : "")
     + '<span class="ptitle">' + esc(item.title) + '</span>'
-    + (cached ? '<img alt="" loading="lazy" decoding="async" data-poster-img="' + esc(pkey) + '" src="' + esc(cached) + '">' : "")
+    + (cached ? '<img alt="" loading="lazy" decoding="async" data-poster-img="' + esc(pkey) + '" src="' + esc(posterUrlFor(cached, size || 276)) + '">' : "")
     + '</div>';
 }
 function tileHTML(item, metaOverride){
@@ -895,10 +918,10 @@ function rowHTML(item, opts){
   const main = '<div class="row-main"><div class="row-title">' + esc(item.title) + '</div>'
     + '<div class="row-meta">' + ratingBit + esc(meta) + (opts.extraMeta ? esc(opts.extraMeta) : "") + '</div></div>';
   if (opts.static){
-    return '<div class="row">' + posterHTML(item, false) + main + (opts.right || "") + '</div>';
+    return '<div class="row">' + posterHTML(item, false, 166) + main + (opts.right || "") + '</div>';
   }
   return '<div class="row" role="button" tabindex="0" data-act="open" data-key="' + esc(item.key || "") + '" data-title="' + esc(item.title) + '" data-year="' + esc(item.year || "") + '">'
-    + posterHTML(item, false) + main + (opts.right || '<span class="chev">›</span>') + '</div>';
+    + posterHTML(item, false, 166) + main + (opts.right || '<span class="chev">›</span>') + '</div>';
 }
 function sectionLabel(item){
   if (!item.key) return "Da vedere";
@@ -981,7 +1004,7 @@ async function updateSagaFromCollection(item){
       const known = [...S.byKey.values()].find(it => it.tmdbId === x.id) || S.byKey.get(key);
       return { title: x.title, year, rating: num(x.vote_average) != null ? Math.round(x.vote_average * 10) / 10 : null,
         seen: !!(known && S.watchedKeys.has(known.key)), key: known ? known.key : key,
-        poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null, tmdbId: x.id, tmdbType: "movie" };
+        poster: x.poster_path ? "https://image.tmdb.org/t/p/w342" + x.poster_path : null, tmdbId: x.id, tmdbType: "movie" };
     });
     if (!S.data.sagas) S.data.sagas = [];
     const idx = S.data.sagas.findIndex(sg => norm(sg.name) === norm(name) || (sg.chapters || []).some(ch => ch.tmdbId === item.tmdbId));
@@ -1063,7 +1086,7 @@ function heroHTML(item){
   const meta = [item.year || "", fmtDur(item.durationMin), (item.genres || []).join(", ")].filter(Boolean).join(" · ");
   const saved = inWatchlist(item);
   return '<div class="hero" id="hero">'
-    + '<div class="hero-top">' + posterHTML(item, true)
+    + '<div class="hero-top">' + posterHTML(item, true, 592)
     + '<div class="hero-info"><h2>' + esc(item.title) + '</h2>'
     + '<div class="hero-meta"><span class="imdb">★ ' + fmtRating(item.rating) + ' IMDb</span>'
     + '<span class="hero-meta-main">' + esc(meta || " ") + '</span>'
@@ -1466,7 +1489,7 @@ async function fetchDirectorFilmography(name){
           tmdbId: c.id, title: c.title || c.original_title || "", originalTitle: c.original_title || "",
           year: +String(c.release_date).slice(0, 4) || null,
           rating: num(c.vote_average) != null && c.vote_average > 0 ? Math.round(c.vote_average * 10) / 10 : null,
-          poster: c.poster_path ? "https://image.tmdb.org/t/p/w500" + c.poster_path : null,
+          poster: c.poster_path ? "https://image.tmdb.org/t/p/w342" + c.poster_path : null,
           desc: shortDesc(c.overview), runtime
         });
       }
@@ -1710,8 +1733,8 @@ function detailHTML(item){
   if (metaBits.length) metaHTMLParts.push(esc(metaBits.join(" · ")));
   if (directorHTML) metaHTMLParts.push(directorHTML);
   let html = '<div class="detail-hero">'
-    + (cachedPoster ? '<img class="detail-backdrop" alt="" src="' + esc(cachedPoster) + '">' : "")
-    + '<div class="detail-hero-in">' + posterHTML(item, false)
+    + (cachedPoster ? '<img class="detail-backdrop" alt="" decoding="async" src="' + esc(posterUrlFor(cachedPoster, 276)) + '">' : "")
+    + '<div class="detail-hero-in">' + posterHTML(item, false, 592)
     + '<h2>' + esc(item.title) + '</h2>'
     + '<div class="detail-meta">' + metaHTMLParts.join(" · ") + '</div>'
     + ((item.genres || []).length ? '<div class="genre-chips">' + item.genres.map(g => '<span class="pchip">' + esc(g) + '</span>').join("") + '</div>' : "")
@@ -1969,7 +1992,7 @@ function actorSheet(name, personId, portrait, tmdbPersonId){
             || [...S.byKey.values()].find(it => norm(it.title) === norm(title) && (!year || Math.abs((+it.year || 0) - year) <= 1));
           const item = known || { title, year, rating: num(x.vote_average) != null ? Math.round(x.vote_average * 10) / 10 : null,
             ratingSource: "TMDB", kind: x.media_type === "tv" ? "show" : "movie", genres: [], platforms: [], offers: [],
-            poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null,
+            poster: x.poster_path ? "https://image.tmdb.org/t/p/w342" + x.poster_path : null,
             key: norm(title) + "|" + (year || ""), tmdbId: x.id, tmdbType: x.media_type, custom: true };
           if (used.has(item.key)) return; used.add(item.key);
           if (S.watchedKeys.has(item.key) || S.seriesKeys.has(item.key)) seen.push(item); else toRecover.push(item);
@@ -2032,7 +2055,7 @@ function tmdbResultItem(x){
   const known = tmdbKnown(x.id, type, title, year);
   const item = known || { title, year, rating: num(x.vote_average) != null && x.vote_average > 0 ? Math.round(x.vote_average * 10) / 10 : null,
     ratingSource: "TMDB", kind: type === "tv" ? "show" : "movie", genres: [], platforms: [], offers: [],
-    desc: shortDesc(x.overview), poster: x.poster_path ? "https://image.tmdb.org/t/p/w500" + x.poster_path : null,
+    desc: shortDesc(x.overview), poster: x.poster_path ? "https://image.tmdb.org/t/p/w342" + x.poster_path : null,
     key: norm(title) + "|" + (year || ""), tmdbId: x.id, tmdbType: type, custom: true };
   S.tmdbItems.set(item.key, item);
   return { item, known: !!known, type };
@@ -2070,7 +2093,7 @@ async function openTmdbDetail(id, type){
       episodeRuntimeMin: (d.episode_run_time && d.episode_run_time[0]) || null,
       genres: (d.genres || []).map(g => g.name),
       desc: shortDesc(d.overview),
-      poster: d.poster_path ? "https://image.tmdb.org/t/p/w500" + d.poster_path : null,
+      poster: d.poster_path ? "https://image.tmdb.org/t/p/w342" + d.poster_path : null,
       cast: (((d.credits || {}).cast) || []).slice(0, 12).map(c => ({
         name: c.name, character: c.character || "", tmdbId: c.id,
         portrait: c.profile_path ? "https://image.tmdb.org/t/p/w185" + c.profile_path : null
@@ -2504,12 +2527,14 @@ async function tryLoad(fromLogin){
     if (problem){ showDataProblem("invalid", problem); return false; }
     S.data = migrateData(parsed);
     rebuildIndex();
+    persistDataSnapshot();
     $("#login").classList.add("hidden");
     $("#app").classList.remove("hidden");
     render();
     markSplashReady();
     return true;
   } catch(e){
+    if (!fromLogin && S.data && !(e.status === 401 || e.status === 403 || e.status === 404)) return false;
     if (e.status === 401 || e.status === 403){
       showLogin("Token non valido o senza permessi sul repo dati. Controlla che il token abbia accesso al repository " + S.repo + " con permesso Contents in lettura e scrittura.");
     } else if (e.status === 404){
@@ -2527,7 +2552,7 @@ async function reloadData(){
   if (ok){ S.tab = tab; render(); toast("Dati aggiornati"); }
 }
 function logout(){
-  lsDel("ct_token"); lsDel("ct_owner"); lsDel("ct_repo"); lsDel("ct_tmdb_key");
+  lsDel("ct_token"); lsDel("ct_owner"); lsDel("ct_repo"); lsDel("ct_tmdb_key"); lsDel("ct_data_snapshot");
   location.reload();
 }
 
@@ -2561,6 +2586,7 @@ function boot(){
     S.owner = lsGet("ct_owner", "");
     S.repo = lsGet("ct_repo", "") || "cinetrack-data";
     lsSet("ct_owner", S.owner); lsSet("ct_repo", S.repo);
+    loadDataSnapshot();
     tryLoad(false);
   } else {
     showLogin("");
